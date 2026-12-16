@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- "Run once without installing" is now a clearly visible button
+- Social preview image (`data/social-preview.png`), release notes are taken from this file
+- Snap build check on GitHub (`.github/workflows/snap.yml`)
+
 ## 0.1.0 - 2026-12-16
 
 First release.

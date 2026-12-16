@@ -99,3 +99,15 @@ def test_deb_package_is_complete_and_clean(tmp_path):
     code = run(["python3", "-c", "import appimage_manager.ui"],
                dict(env, PYTHONPATH=str(extracted / "usr/lib/python3/dist-packages")), check=False, cwd=tmp_path)
     assert code.returncode == 0, code.stderr
+
+
+def test_release_notes_contain_the_changelog_and_beginner_install_help():
+    out = run(["python3", str(ROOT / "scripts/release-notes.py"), "v0.1.0"], dict(os.environ)).stdout
+    assert out.startswith("## What's new in 0.1.0")
+    assert "Update check on request" in out                      # a line from CHANGELOG.md
+    assert "appimage-manager_0.1.0_all.deb" in out and "Double-click" in out
+
+
+def test_release_notes_for_an_unknown_version_still_explain_the_installation():
+    out = run(["python3", str(ROOT / "scripts/release-notes.py"), "9.9.9"], dict(os.environ)).stdout
+    assert "AppImage Manager 9.9.9" in out and "Double-click" in out

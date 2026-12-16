@@ -141,6 +141,7 @@ python3 -m appimage_manager              # run from the source folder
 python3 -m pytest                        # ~170 tests, they never touch your real home folder
 scripts/build-deb.sh                     # builds dist/appimage-manager_<version>_all.deb
 python3 scripts/make_screenshots.py      # re-creates the screenshots
+python3 scripts/make_social_preview.py   # re-creates the picture GitHub shows when the repository is shared
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Publishing notes (snap, releases): [docs/PUBLISHING.md](docs/PUBLISHING.md).

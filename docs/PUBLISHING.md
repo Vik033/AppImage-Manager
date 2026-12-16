@@ -3,7 +3,24 @@
 Status: the **source is published on GitHub**; the **snap draft in `snap/snapcraft.yaml` has not been built or
 tested yet** (no `snapcraft` was available when it was written). Everything below is the plan to get there.
 
-## 1. Build and test the snap locally
+## 0. Releases are automatic
+
+Push a tag such as `v0.1.1`. The workflow `release.yml` runs the tests, builds the `.deb` and creates the GitHub
+release; its text is the matching section of `CHANGELOG.md` (see `scripts/release-notes.py`) plus install help.
+So write the changelog section first, **then** tag.
+
+GitHub only shows a preview picture when you upload it by hand: *Settings → General → Social preview → Edit →
+Upload an image* and choose `data/social-preview.png` (re-create it with `python3 scripts/make_social_preview.py`).
+Also fill in the repository *About* box (description and topics) there.
+
+## 1. Build and test the snap (no local snapcraft needed)
+
+The workflow `.github/workflows/snap.yml` builds the snap on a GitHub runner, installs it and starts it once
+under a virtual display. It runs when files in `snap/` change, or by hand (*Actions → Snap → Run workflow*). If
+a step fails, the error text is attached to the run as an annotation. Download the finished `.snap` from the
+run's *Artifacts* if you want to try it yourself.
+
+To build it on your own computer instead:
 
 ```bash
 sudo snap install snapcraft --classic
