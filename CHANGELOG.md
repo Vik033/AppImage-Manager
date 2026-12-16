@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-16
 
 - "Check for updates" also looks for a newer AppImage Manager; for the `.deb` it downloads the package, verifies the
   SHA-256 fingerprint and opens it in the software center

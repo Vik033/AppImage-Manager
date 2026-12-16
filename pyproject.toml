@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "appimage-manager"
-version = "0.1.0"
+version = "0.2.0"
 description = "Install and manage AppImages with a simple GTK 4 GUI"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
