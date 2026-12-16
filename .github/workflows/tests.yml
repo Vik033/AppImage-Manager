@@ -16,10 +16,10 @@ jobs:
         run: bash scripts/ci-test.sh
       - name: Validate the menu entry and the store metadata
         run: |
-          desktop-file-validate data/io.github.vik033.AppImageManager.desktop
-          appstreamcli validate --no-net data/io.github.vik033.AppImageManager.metainfo.xml
+          bash scripts/ci-run.sh "desktop-file-validate" desktop-file-validate data/io.github.vik033.AppImageManager.desktop
+          bash scripts/ci-run.sh "appstreamcli" appstreamcli validate --no-net data/io.github.vik033.AppImageManager.metainfo.xml
       - name: Build the .deb package
-        run: scripts/build-deb.sh
+        run: bash scripts/ci-run.sh "build-deb" scripts/build-deb.sh
       - uses: actions/upload-artifact@v4
         with:
           name: deb-package

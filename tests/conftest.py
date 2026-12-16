@@ -80,6 +80,11 @@ def isolated_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    # Every XDG folder must point into the throw-away home. A developer's (or a CI runner's) own
+    # XDG_CONFIG_HOME would otherwise receive the settings files that the tests write.
     monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local/share"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(home / ".local/state"))
     monkeypatch.delenv("SNAP_REAL_HOME", raising=False)
     return home

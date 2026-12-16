@@ -82,3 +82,11 @@ def test_language_and_theme_do_not_overwrite_each_other():
     settings.save(language="de")
     settings.save(theme="dark")
     assert (settings.get_language(), settings.get_theme()) == ("de", "dark")
+
+
+def test_tests_never_write_outside_their_own_home(isolated_home, monkeypatch):
+    """Guard for the test setup itself: no matter what the outer environment sets."""
+    from appimage_manager import paths
+    for folder in (paths.config_home(), paths.data_home(), paths.applications_dir(),
+                   paths.icons_dir(), paths.default_install_dir()):
+        assert folder.is_relative_to(isolated_home), f"{folder} is outside the test home"

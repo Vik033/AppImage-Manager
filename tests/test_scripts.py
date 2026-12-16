@@ -23,7 +23,8 @@ def run(args, env, check=True, cwd=None):
 def user_env(tmp_path):
     home = tmp_path / "userhome"
     home.mkdir()
-    env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / ".local/share"))
+    env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / ".local/share"),
+               XDG_CONFIG_HOME=str(home / ".config"))
     env.pop("SNAP_REAL_HOME", None)
     return env, home
 
