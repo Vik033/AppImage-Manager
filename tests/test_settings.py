@@ -63,3 +63,22 @@ def test_translation_switches_at_runtime():
     assert i18n._("never translated string") == "never translated string"  # falls back to the key
     i18n.set_language("xx")  # unknown languages mean English
     assert i18n.get_language() == "en"
+
+
+def test_theme_defaults_to_system_and_roundtrips():
+    assert settings.get_theme() == "system"
+    for theme in ("dark", "light", "system"):
+        settings.save(theme=theme)
+        assert settings.get_theme() == theme
+
+
+@pytest.mark.parametrize("value", ["blue", 3, None, ""])
+def test_unknown_theme_falls_back_to_system(value):
+    settings.save(theme=value)
+    assert settings.get_theme() == "system"
+
+
+def test_language_and_theme_do_not_overwrite_each_other():
+    settings.save(language="de")
+    settings.save(theme="dark")
+    assert (settings.get_language(), settings.get_theme()) == ("de", "dark")

@@ -11,6 +11,8 @@ from . import paths
 
 LANGUAGES = ("en", "de")
 DEFAULT_LANGUAGE = "en"
+THEMES = ("system", "light", "dark")
+DEFAULT_THEME = "system"
 
 
 def _file():
@@ -43,3 +45,9 @@ def save(**changes) -> None:
 def get_language() -> str:
     lang = load().get("language")
     return lang if lang in LANGUAGES else DEFAULT_LANGUAGE
+
+
+def get_theme() -> str:
+    """``system`` (follow the desktop), ``light`` or ``dark``."""
+    theme = load().get("theme")
+    return theme if theme in THEMES else DEFAULT_THEME

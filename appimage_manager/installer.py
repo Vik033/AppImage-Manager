@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable, Literal
 
 from . import desktop, paths
-from .appimage import AppImageInfo, is_electron
+from .appimage import AppImageInfo, NotAnAppImage, check_appimage, inspect as inspect_appimage, is_electron
 
 IconMode = Literal["bundled", "custom", "none"]
 EditIconMode = Literal["keep", "bundled", "custom", "none"]
@@ -520,8 +520,11 @@ def update(req: UpdateRequest, progress: Progress | None = None) -> InstalledApp
     changes[desktop.KEY_PATH] = desktop.escape(str(dest))
     changes[desktop.KEY_ICON] = desktop.escape(str(own_icon)) if own_icon else None
     try:
-        _write_atomic(app.desktop_file, desktop.update_text(
-            text, changes, drop_prefixes=("Name[", "GenericName[") if name != app.name else ()))
+        new_text = desktop.update_text(
+            text, changes, drop_prefixes=("Name[", "GenericName[") if name != app.name else ())
+        if moved:
+            new_text = desktop.retarget_actions(new_text, str(src), str(dest))
+        _write_atomic(app.desktop_file, new_text)
     except (OSError, ValueError) as exc:
         if moved:  # undo the move so that file and menu entry stay in sync
             try:
@@ -548,3 +551,78 @@ def enable_no_sandbox(app: InstalledApp) -> InstalledApp:
     if NO_SANDBOX not in options:
         options.append(NO_SANDBOX)
     return update(UpdateRequest(app=app, name=app.name, options=desktop.join_options(options)))
+
+
+# --------------------------------------------------------------------------
+# replace the file with a newer version (update)
+# --------------------------------------------------------------------------
+
+def replace_appimage(app: InstalledApp, new_file: Path, filename: str) -> InstalledApp:
+    """Swap the installed AppImage for ``new_file`` and keep everything else.
+
+    Name, icon, launch options and the rest of the menu entry stay as they are;
+    only the path (and the version, if the new file tells it) change. If the new
+    file has another name the old file is removed afterwards. ``new_file`` should
+    lie in the same folder so that the swap is atomic. On any failure the old
+    version is restored and the new file is left for the caller to delete.
+    """
+    if app.exec is None:
+        raise InstallError("This menu entry cannot be edited.")
+    try:
+        check_appimage(new_file)
+    except NotAnAppImage as exc:
+        raise InstallError("The downloaded file is not a valid AppImage.") from exc
+
+    old = app.appimage_path
+    dest = old.parent / safe_filename(filename)
+    if dest != old and dest.exists():
+        raise InstallError("A file with this name already exists in that folder.")
+    try:
+        text = app.desktop_file.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise InstallError(exc.strerror or str(exc)) from exc
+
+    backup = old.with_name("." + old.name + ".bak") if dest == old else None
+    try:
+        new_file.chmod(new_file.stat().st_mode | 0o755)
+        if backup is not None:  # keep the running/old version until everything worked
+            os.replace(old, backup)
+        os.replace(new_file, dest)
+        version = ""
+        try:  # a newer file usually knows its own version
+            info = inspect_appimage(dest)
+            version, _ = info.version, info.cleanup()
+        except (NotAnAppImage, OSError):
+            pass
+        parts = desktop.ExecParts(program=str(dest), prefix=list(app.exec.prefix),
+                                  options=list(app.exec.options), field_code=app.exec.field_code)
+        changes: dict[str, str | None] = {
+            "Exec": desktop.escape(parts.to_exec()),
+            desktop.KEY_MANAGED: "true",
+            desktop.KEY_PATH: desktop.escape(str(dest)),
+        }
+        if version:
+            changes["X-AppImage-Version"] = desktop.escape(version)
+        new_text = desktop.update_text(text, changes)
+        if dest != old:
+            new_text = desktop.retarget_actions(new_text, str(old), str(dest))
+        _write_atomic(app.desktop_file, new_text)
+    except (OSError, ValueError) as exc:
+        try:  # undo: bring the old version back
+            if backup is not None and backup.exists():
+                os.replace(backup, dest)
+            elif dest != old:
+                dest.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise InstallError(getattr(exc, "strerror", None) or "This menu entry cannot be edited.") from exc
+
+    if backup is not None:
+        backup.unlink(missing_ok=True)
+    else:
+        _remove_appimage(old)
+    refresh_desktop_database()
+    updated = _load(app.desktop_file)
+    if updated is None:
+        raise InstallError("This menu entry cannot be edited.")
+    return updated

@@ -349,6 +349,26 @@ def test_join_options_roundtrip():
     assert desktop.parse_options(desktop.join_options(opts)) == opts
 
 
+# ---- [Desktop Action] lines follow a moved file ------------------------------------------------
+
+def test_retarget_actions_only_touches_other_groups_and_matching_programs():
+    text = ("[Desktop Entry]\nExec=/a/App.AppImage\n\n[Desktop Action new]\nExec=\"/a/App.AppImage\" --new %U\n"
+            "[Desktop Action other]\nExec=/usr/bin/true\n[Desktop Action third]\nExec=env X=1 /a/App.AppImage --x\n")
+    out = desktop.retarget_actions(text, "/a/App.AppImage", "/b/App 2.AppImage")
+    assert "[Desktop Entry]\nExec=/a/App.AppImage\n" in out                    # main group is not this function's job
+    assert 'Exec="/b/App 2.AppImage" --new %U' in out
+    assert "Exec=/usr/bin/true" in out
+    assert 'Exec=env X=1 "/b/App 2.AppImage" --x' in out
+    assert out.count("/a/App.AppImage") == 1
+
+
+def test_moving_an_entry_also_fixes_its_actions(tmp_path):
+    f, img, icon = external(tmp_path)
+    new = installer.update(req(only_app(), new_dir=tmp_path / "Elsewhere"))
+    text = f.read_text()
+    assert str(img) not in text and f'Exec="{new.appimage_path}" --new' in text
+
+
 # ---- sandbox problem detection ---------------------------------------------------------------
 
 def test_is_electron_on_non_appimage_and_missing(tmp_path):
@@ -410,7 +430,7 @@ def _user_strings():
                     and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
                 continue
             f = node.func
-            if (isinstance(f, ast.Name) and f.id in ("_", "InstallError")) or \
+            if (isinstance(f, ast.Name) and f.id in ("_", "InstallError", "UpdateError")) or \
                (isinstance(f, ast.Attribute) and f.attr == "append"
                     and isinstance(f.value, ast.Name) and f.value.id == "warnings"):
                 found.add(node.args[0].value)

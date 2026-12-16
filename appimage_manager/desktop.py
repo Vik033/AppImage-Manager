@@ -227,3 +227,23 @@ def update_text(text: str, changes: dict[str, str | None],
 
     result = lines[:start + 1] + out_group + lines[end:]
     return "\n".join(result) + "\n"
+
+
+def retarget_actions(text: str, old_program: str, new_program: str) -> str:
+    """After the AppImage moved or was renamed: fix ``Exec=`` lines of the *other* groups.
+
+    Menu entries can have ``[Desktop Action ...]`` groups (right-click menu of the launcher
+    icon) whose ``Exec`` names the same file; they would otherwise keep pointing at the old path.
+    """
+    out, in_main = [], False
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_main = stripped == f"[{GROUP}]"
+        elif not in_main and line.startswith("Exec="):
+            parts = ExecParts.parse(unescape(line[5:].strip()))
+            if parts is not None and parts.program == old_program:
+                parts.program = new_program
+                line = "Exec=" + escape(parts.to_exec())
+        out.append(line)
+    return "\n".join(out)

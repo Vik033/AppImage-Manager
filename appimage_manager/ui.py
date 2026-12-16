@@ -12,10 +12,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, WEBSITE, __version__, appimage, i18n, installer, paths, settings  # noqa: E402
+from . import APP_ID, APP_NAME, WEBSITE, __version__, appimage, i18n, installer, paths, settings, updates  # noqa: E402
 from .edit_dialog import EditDialog  # noqa: E402
 from .i18n import _  # noqa: E402
 from .launch import launch_context  # noqa: E402
+from .update_dialog import UpdateDialog  # noqa: E402
 from .ui_common import (CSS, IconChooser, alert, make_filter, pick_file, pick_folder,  # noqa: E402
                         pretty_path, run_async, set_icon)
 
@@ -320,6 +321,7 @@ class InstalledView(Gtk.Stack):
         self.window = window
         self._rows: dict[Path, Gtk.Box] = {}  # desktop file -> slot for the warning button
         self._signature: tuple | None = None
+        self.update_status: dict[Path, updates.UpdateStatus] = {}  # results of the last check
 
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
                                margin_top=24, margin_bottom=24, margin_start=12, margin_end=12,
@@ -393,6 +395,15 @@ class InstalledView(Gtk.Stack):
         icon = Gtk.Image()
         set_icon(icon, app.icon_display, 48)
         row.add_prefix(icon)
+
+        status = self.update_status.get(app.desktop_file)
+        if status is not None and status.available:
+            tip = _("Update available")
+            up = Gtk.Button(icon_name="software-update-available-symbolic", valign=Gtk.Align.CENTER,
+                            css_classes=["flat", "accent"], tooltip_text=tip)
+            up.update_property([Gtk.AccessibleProperty.LABEL], [f"{tip}: {app.name}"])
+            up.connect("clicked", lambda *_args, a=app, s=status: self.window.offer_update(a, s))
+            row.add_suffix(up)
 
         slot = Gtk.Box()  # filled with a warning button if the app will not start
         row.add_suffix(slot)
@@ -487,6 +498,7 @@ class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application):
         super().__init__(application=app, title=APP_NAME, default_width=640, default_height=720)
         self.set_size_request(360, 480)
+        self._checking = False
 
         self.stack = Adw.ViewStack()
         self.installed_view = InstalledView(self)
@@ -503,7 +515,13 @@ class MainWindow(Adw.ApplicationWindow):
         main_menu = Gio.Menu()
         section_open, section_lang, section_app = Gio.Menu(), Gio.Menu(), Gio.Menu()
         section_open.append(_("Choose AppImage…"), "app.open")
+        section_open.append(_("Check for updates"), "app.check-updates")
         section_lang.append_submenu(_("Language"), languages)
+        themes = Gio.Menu()
+        themes.append(_("System default"), "app.theme('system')")
+        themes.append(_("Light"), "app.theme('light')")
+        themes.append(_("Dark"), "app.theme('dark')")
+        section_lang.append_submenu(_("Appearance"), themes)
         section_app.append(_("About AppImage Manager"), "app.about")
         section_app.append(_("Quit"), "app.quit")
         for section in (section_open, section_lang, section_app):
@@ -536,6 +554,9 @@ class MainWindow(Adw.ApplicationWindow):
 
     def toast(self, message: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=message))
+
+    def show_installed_tab(self) -> None:
+        self.stack.set_visible_child_name("installed")
 
     def show_install_tab(self) -> None:
         self.stack.set_visible_child_name("install")
@@ -607,6 +628,79 @@ class MainWindow(Adw.ApplicationWindow):
 
     # -- internals -----------------------------------------------------------------
 
+    # -- update check (only on request) ------------------------------------------------
+
+    def check_updates(self) -> None:
+        if self._checking:
+            return
+
+        def start() -> None:
+            self._checking = True
+            self.show_installed_tab()
+            self.toast(_("Checking for updates…"))
+            apps = [a for a in installer.list_installed() if a.exists]
+
+            def work() -> dict:
+                client, results = updates.Client(), {}
+                for app in apps:
+                    if updates.find_source(app.appimage_path) is None:
+                        continue  # nothing to ask for this one
+                    try:
+                        results[app.desktop_file] = updates.check(app.appimage_path, client)
+                    except updates.UpdateError as exc:
+                        results[app.desktop_file] = exc
+                return results
+
+            run_async(work, self._on_updates_checked)
+
+        if settings.load().get("update_info_shown"):
+            start()
+            return
+
+        def respond(response: str) -> None:
+            if response == "check":
+                settings.save(update_info_shown=True)
+                start()
+
+        alert(self, _("Check for updates?"), _("AppImage Manager will contact the update servers named inside your AppImages (for example github.com) and compare file fingerprints. Nothing else is sent. Updates are only downloaded when you choose to."),
+              [("check", _("Check now"), Adw.ResponseAppearance.SUGGESTED)], respond)
+
+    def _on_updates_checked(self, results, error) -> None:
+        self._checking = False
+        if error is not None:
+            alert(self, _("Check for updates"), _(str(error)))
+            return
+        statuses = {f: r for f, r in results.items() if isinstance(r, updates.UpdateStatus)}
+        failed = sum(1 for r in results.values() if isinstance(r, updates.UpdateError))
+        self.installed_view.update_status = statuses
+        self.installed_view.refresh()
+        available = sum(1 for s in statuses.values() if s.available)
+        if not results:
+            message = _("None of your AppImages carries update information.")
+        elif available == 1:
+            message = _("1 update available")
+        elif available:
+            message = _("{n} updates available").format(n=available)
+        elif statuses:
+            message = _("Everything is up to date")
+        else:
+            message = _("Could not check for updates")
+        if failed and statuses:
+            message += " " + _("{n} could not be checked.").format(n=failed)
+        self.toast(message)
+
+    def offer_update(self, app: installer.InstalledApp, status: updates.UpdateStatus) -> None:
+        body = _("A newer version is available from {host} ({size}). It is checked against the fingerprint (SHA-1) the server publishes. AppImages are usually not signed, so only update from sources you trust.").format(host=status.remote.host, size=GLib.format_size(status.remote.length))
+
+        def respond(response: str) -> None:
+            if response == "update":
+                dialog = UpdateDialog(self, app, status)
+                dialog.present(self)
+                dialog.start()
+
+        alert(self, _("Update “{name}”?").format(name=app.name), body,
+              [("update", _("Update"), Adw.ResponseAppearance.SUGGESTED)], respond)
+
     def _on_active_changed(self, *_args) -> None:
         """Things change outside the app too (files deleted, entries added): catch up on focus."""
         if self.is_active() and self.stack.get_visible_child_name() == "installed":
@@ -648,12 +742,19 @@ class Application(Adw.Application):
             "language", GLib.VariantType.new("s"), GLib.Variant.new_string(i18n.get_language()))
         action.connect("activate", self._on_language)
         self.add_action(action)
-        for name, callback in (("open", self._on_open), ("about", self._on_about), ("quit", self._on_quit)):
+        theme = Gio.SimpleAction.new_stateful(
+            "theme", GLib.VariantType.new("s"), GLib.Variant.new_string(settings.get_theme()))
+        theme.connect("activate", self._on_theme)
+        self.add_action(theme)
+        self._apply_theme(settings.get_theme())
+        for name, callback in (("open", self._on_open), ("about", self._on_about), ("quit", self._on_quit),
+                               ("check-updates", self._on_check_updates)):
             simple = Gio.SimpleAction.new(name, None)
             simple.connect("activate", callback)
             self.add_action(simple)
         self.set_accels_for_action("app.open", ["<Control>o"])
         self.set_accels_for_action("app.quit", ["<Control>q"])
+        self.set_accels_for_action("app.check-updates", ["<Control>u"])
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         display = Gdk.Display.get_default()
@@ -670,6 +771,11 @@ class Application(Adw.Application):
             win.show_install_tab()
             win.install_view.choose_file()
 
+    def _on_check_updates(self, *_args) -> None:
+        win = self.props.active_window
+        if win is not None:
+            win.check_updates()
+
     def _on_about(self, *_args) -> None:
         about = Adw.AboutDialog(
             application_name=APP_NAME, application_icon=APP_ID, version=__version__,
@@ -684,6 +790,18 @@ class Application(Adw.Application):
             win.toast(_("Please wait until the installation is finished."))
             return
         self.quit()
+
+    @staticmethod
+    def _apply_theme(theme: str) -> None:
+        scheme = {"light": Adw.ColorScheme.FORCE_LIGHT, "dark": Adw.ColorScheme.FORCE_DARK}.get(
+            theme, Adw.ColorScheme.DEFAULT)  # DEFAULT = follow the system setting
+        Adw.StyleManager.get_default().set_color_scheme(scheme)
+
+    def _on_theme(self, action: Gio.SimpleAction, param: GLib.Variant) -> None:
+        theme = param.get_string()
+        settings.save(theme=theme)
+        action.set_state(param)
+        self._apply_theme(theme)
 
     def _on_language(self, action: Gio.SimpleAction, param: GLib.Variant) -> None:
         lang = param.get_string()
