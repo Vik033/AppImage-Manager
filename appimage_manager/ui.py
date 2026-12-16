@@ -1,0 +1,724 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Vik033
+"""GTK4 / libadwaita user interface."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+from . import APP_ID, APP_NAME, WEBSITE, __version__, appimage, i18n, installer, paths, settings  # noqa: E402
+from .edit_dialog import EditDialog  # noqa: E402
+from .i18n import _  # noqa: E402
+from .launch import launch_context  # noqa: E402
+from .ui_common import (CSS, IconChooser, alert, make_filter, pick_file, pick_folder,  # noqa: E402
+                        pretty_path, run_async, set_icon)
+
+
+# --------------------------------------------------------------------------
+# Install page
+# --------------------------------------------------------------------------
+
+class InstallView(Gtk.Stack):
+    """drop → loading → form → installing → done"""
+
+    def __init__(self, window: "MainWindow"):
+        super().__init__(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.window = window
+        self.info: appimage.AppImageInfo | None = None
+        self.install_dir = paths.default_install_dir()
+        self._busy = False
+        self.installed_app: installer.InstalledApp | None = None
+
+        self.add_named(self._build_drop(), "drop")
+        self.add_named(self._build_loading(), "loading")
+        self.add_named(self._build_form(), "form")
+        self.add_named(self._build_installing(), "installing")
+        self.add_named(self._build_done(), "done")
+        self.set_visible_child_name("drop")
+
+    @property
+    def busy(self) -> bool:
+        return self._busy
+
+    # ---- building the pages ------------------------------------------------
+
+    def _build_drop(self) -> Gtk.Widget:
+        button = Gtk.Button(label=_("Choose AppImage…"), halign=Gtk.Align.CENTER,
+                            css_classes=["suggested-action", "pill"])
+        button.connect("clicked", lambda *_: self.choose_file())
+        self.drop_page = Adw.StatusPage(
+            icon_name="folder-download-symbolic",
+            title=_("Install an AppImage"),
+            description=_("Drop an AppImage file here or choose one from your computer."),
+            child=button)
+        return self.drop_page
+
+    def _build_loading(self) -> Gtk.Widget:
+        spinner = Gtk.Spinner(spinning=True, halign=Gtk.Align.CENTER)
+        spinner.set_size_request(48, 48)
+        return Adw.StatusPage(title=_("Reading AppImage…"), child=spinner)
+
+    def _build_installing(self) -> Gtk.Widget:
+        self.progress = Gtk.ProgressBar(halign=Gtk.Align.CENTER)
+        self.progress.set_size_request(240, -1)
+        return Adw.StatusPage(title=_("Installing…"), child=self.progress)
+
+    def _build_done(self) -> Gtk.Widget:
+        self.done_page = Adw.StatusPage(icon_name="object-select-symbolic",
+                                        description=_("You can find it in your application menu."))
+        self.open_button = Gtk.Button(label=_("Open"), css_classes=["suggested-action", "pill"])
+        self.open_button.connect("clicked", self._on_open_installed)
+        again = Gtk.Button(label=_("Install another"), css_classes=["pill"])
+        again.connect("clicked", lambda *_: self.reset())
+        box = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        box.append(self.open_button)
+        box.append(again)
+        self.done_page.set_child(box)
+        return self.done_page
+
+    def _build_form(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                      margin_top=24, margin_bottom=24, margin_start=12, margin_end=12)
+
+        # header: big icon, name, file name
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER)
+        self.preview = Gtk.Image(css_classes=["icon-frame"])
+        set_icon(self.preview, None, 96)
+        self.head_name = Gtk.Label(css_classes=["title-1"], wrap=True, justify=Gtk.Justification.CENTER)
+        self.head_file = Gtk.Label(css_classes=["dim-label"], ellipsize=Pango.EllipsizeMode.END)
+        self.head_note = Gtk.Label(css_classes=["dim-label", "caption"], wrap=True,
+                                   justify=Gtk.Justification.CENTER, visible=False,
+                                   label=_("Name and icon could not be read from this AppImage. "
+                                           "Please check the name below."))
+        self.read_details_button = Gtk.Button(label=_("Read details from the app…"), visible=False,
+                                              css_classes=["pill"], halign=Gtk.Align.CENTER)
+        self.read_details_button.connect("clicked", lambda *_args: self._confirm_read_details())
+        for w in (self.preview, self.head_name, self.head_file, self.head_note, self.read_details_button):
+            head.append(w)
+        box.append(head)
+
+        # application group
+        group = Adw.PreferencesGroup()
+        self.name_row = Adw.EntryRow(title=_("Name"))
+        self.name_row.connect("changed", self._on_name_changed)
+        group.add(self.name_row)
+
+        self.icons = IconChooser(self.window, self._update_preview)
+        group.add(self.icons.row)
+
+        self.sandbox_row = Adw.SwitchRow(
+            title=_("Disable sandbox"), use_markup=False, visible=False,
+            subtitle=_("Based on Electron. Ubuntu blocks its sandbox, so the app may not start without --no-sandbox. This lowers protection against untrusted content."))
+        group.add(self.sandbox_row)
+        box.append(group)
+
+        # location group
+        group2 = Adw.PreferencesGroup()
+        self.loc_row = Adw.ActionRow(title=_("Install to"), use_markup=False, subtitle_selectable=False)
+        change = Gtk.Button(icon_name="folder-open-symbolic", valign=Gtk.Align.CENTER,
+                            css_classes=["flat"], tooltip_text=_("Choose folder"))
+        change.connect("clicked", lambda *_: self._choose_folder())
+        self.loc_row.add_suffix(change)
+        self.loc_row.set_activatable_widget(change)
+        group2.add(self.loc_row)
+        self.move_row = Adw.SwitchRow(title=_("Move file"), active=True,
+                                      subtitle=_("Remove the original from its current folder after installing"))
+        group2.add(self.move_row)
+        box.append(group2)
+
+        # buttons
+        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        cancel = Gtk.Button(label=_("Cancel"), css_classes=["pill"])
+        cancel.connect("clicked", lambda *_: self.reset())
+        self.install_button = Gtk.Button(css_classes=["suggested-action", "pill"])
+        self.install_button.connect("clicked", lambda *_: self.start_install())
+        buttons.append(cancel)
+        buttons.append(self.install_button)
+        box.append(buttons)
+
+        clamp = Adw.Clamp(maximum_size=520, tightening_threshold=400, child=box)
+        return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=clamp)
+
+    # ---- choosing / loading a file -----------------------------------------
+
+    def choose_file(self) -> None:
+        downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+        filters = [make_filter(_("AppImages"), ["*.AppImage", "*.appimage"]),
+                   make_filter(_("All files"), ["*"])]
+        pick_file(self.window, _("Select an AppImage"), filters, self.load,
+                  Path(downloads) if downloads else None)
+
+    def load(self, path: Path, in_place: bool = False) -> None:
+        if self._busy:
+            return
+        self._busy = True
+        self.window.show_install_tab()
+        self.set_visible_child_name("loading")
+
+        def done(info, error):
+            self._busy = False
+            if error is not None or info is None:
+                self.set_visible_child_name("drop")
+                alert(self.window, _("This does not look like an AppImage"),
+                      _("“{name}” is not an AppImage and cannot be installed.").format(name=path.name))
+                return
+            self._show_form(info, in_place)
+
+        run_async(lambda: appimage.inspect(path), done)
+
+    def _show_form(self, info: appimage.AppImageInfo, in_place: bool = False) -> None:
+        if self.info:
+            self.info.cleanup()
+        self.info = info
+
+        self.name_row.set_text(info.name)
+        self.head_file.set_label(info.path.name)
+        self.head_note.set_visible(info.preview_limited)
+        self.read_details_button.set_visible(info.preview_limited)
+        self.icons.set_modes((["bundled"] if info.icon_path else []) + ["none", "custom"])
+        # Electron apps cannot start their sandbox where Ubuntu restricts user namespaces
+        self.sandbox_row.set_visible(info.is_electron)
+        self.sandbox_row.set_active(info.is_electron and installer.sandbox_restricted())
+
+        # "in place": the file already lies where it should, only add the menu entry
+        self.install_dir = info.path.parent if in_place else paths.default_install_dir()
+        self.loc_row.set_subtitle(pretty_path(self.install_dir))
+        self.move_row.set_active(True)
+        self.move_row.set_visible(not in_place)
+        self.install_button.set_label(_("Add to menu") if in_place else _("Install"))
+        self._update_preview()
+        self.set_visible_child_name("form")
+        self.name_row.grab_focus()
+
+    # ---- reading details through the AppImage's own extractor ---------------------
+
+    def _confirm_read_details(self) -> None:
+        """Images we cannot parse (DwarFS) need the file's own extractor - that runs code."""
+        if self._busy or not self.info:
+            return
+        path = self.info.path
+        alert(self.window, _("Read details from the AppImage?"),
+              _("To read the name and icon, the AppImage's built-in extractor is started. "
+                "This runs code from the file, but not the app itself. Only continue if you trust the file."),
+              [("read", _("Read details"), Adw.ResponseAppearance.SUGGESTED)],
+              lambda response: response == "read" and self._read_details(path))
+
+    def _read_details(self, path: Path) -> None:
+        self._busy = True
+        self.set_visible_child_name("loading")
+
+        def done(info, error) -> None:
+            self._busy = False
+            self.set_visible_child_name("form")
+            if error is not None or info is None or not info.metadata_found:
+                if info is not None:
+                    info.cleanup()
+                self.window.toast(_("Could not read details from this AppImage."))
+                return
+            if self.info:
+                self.info.cleanup()
+            self.info = info
+            self.name_row.set_text(info.name)
+            self.head_note.set_visible(False)
+            self.read_details_button.set_visible(False)
+            self.icons.set_modes((["bundled"] if info.icon_path else []) + ["none", "custom"])
+            self._update_preview()
+
+        run_async(lambda: appimage.inspect_with_runtime(path), done)
+
+    # ---- form interaction ----------------------------------------------------
+
+    def _update_preview(self) -> None:
+        mode = self.icons.mode
+        icon = (self.info.icon_path if mode == "bundled" and self.info else
+                self.icons.custom_icon if mode == "custom" else None)
+        set_icon(self.preview, icon, 96)
+
+    def _on_name_changed(self, row: Adw.EntryRow) -> None:
+        text = row.get_text().strip()
+        self.head_name.set_label(text)
+        self.install_button.set_sensitive(bool(text))
+
+    def _choose_folder(self) -> None:
+        def chosen(path: Path) -> None:
+            self.install_dir = path
+            self.loc_row.set_subtitle(pretty_path(path))
+        pick_folder(self.window, _("Choose folder"), self.install_dir, chosen)
+
+    # ---- installing ------------------------------------------------------------
+
+    def start_install(self, overwrite: bool = False) -> None:
+        if self._busy or not self.info:
+            return
+        info, name = self.info, self.name_row.get_text().strip()
+        request = installer.InstallRequest(
+            info=info, name=name, install_dir=self.install_dir,
+            icon_mode=self.icons.mode, custom_icon=self.icons.custom_icon,
+            move=self.move_row.get_active(), overwrite=overwrite,
+            options=installer.NO_SANDBOX if self.sandbox_row.get_visible() and self.sandbox_row.get_active() else "")
+
+        self._busy = True
+        self.progress.set_fraction(0)
+        self.set_visible_child_name("installing")
+
+        def on_progress(fraction: float) -> None:
+            GLib.idle_add(lambda: (self.progress.set_fraction(fraction), False)[1])
+
+        def done(app, error):
+            self._busy = False
+            if isinstance(error, installer.AlreadyExists):
+                self.set_visible_child_name("form")
+                alert(self.window, _("Already installed"),
+                      _("“{name}” is already installed. Replace it with this file?").format(name=name),
+                      [("replace", _("Replace"), Adw.ResponseAppearance.DESTRUCTIVE)],
+                      lambda r: r == "replace" and self.start_install(overwrite=True))
+            elif error is not None:
+                self.set_visible_child_name("form")
+                alert(self.window, _("Installation failed"), _(str(error)))
+            else:
+                self._show_done(app)
+
+        run_async(lambda: installer.install(request, on_progress), done)
+
+    def _show_done(self, app: installer.InstalledApp) -> None:
+        self.installed_app = app
+        self.done_page.set_title(_("{name} was installed").format(name=app.name))
+        if self.info:
+            self.info.cleanup()
+            self.info = None
+        self.set_visible_child_name("done")
+        self.window.installed_view.refresh()
+        if app.warnings:
+            self.window.toast(" ".join(_(w) for w in app.warnings))
+
+    def _on_open_installed(self, *_args) -> None:
+        if self.installed_app:
+            self.window.launch(self.installed_app)
+
+    def reset(self) -> None:
+        if self.info:
+            self.info.cleanup()
+            self.info = None
+        self.set_visible_child_name("drop")
+
+
+# --------------------------------------------------------------------------
+# Installed page
+# --------------------------------------------------------------------------
+
+class InstalledView(Gtk.Stack):
+    """Entries that launch an AppImage (ours + external) and loose AppImages."""
+
+    def __init__(self, window: "MainWindow"):
+        super().__init__(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.window = window
+        self._rows: dict[Path, Gtk.Box] = {}  # desktop file -> slot for the warning button
+        self._signature: tuple | None = None
+
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                               margin_top=24, margin_bottom=24, margin_start=12, margin_end=12,
+                               valign=Gtk.Align.START)
+        clamp = Adw.Clamp(maximum_size=640, tightening_threshold=500, child=self.content)
+        self.add_named(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=clamp), "list")
+
+        go = Gtk.Button(label=_("Install an AppImage"), halign=Gtk.Align.CENTER,
+                        css_classes=["suggested-action", "pill"])
+        go.connect("clicked", lambda *_args: window.show_install_tab())
+        self.add_named(Adw.StatusPage(
+            icon_name="view-list-symbolic", title=_("Nothing installed yet"),
+            description=_("AppImages you install here will show up in this list."), child=go), "empty")
+        self.refresh()
+
+    def refresh(self, only_if_changed: bool = False) -> None:
+        """Rebuild the lists. With ``only_if_changed`` nothing happens if the data is the same
+        (used when the window regains focus, so the list does not flicker or lose its scroll position)."""
+        apps = installer.list_installed()
+        loose = installer.find_unintegrated(apps)
+        signature = (
+            tuple((str(a.desktop_file), a.name, str(a.appimage_path), a.exists, a.icon_display,
+                   tuple(a.exec.options) if a.exec else None, a.managed) for a in apps),
+            tuple(str(p) for p in loose))
+        if only_if_changed and signature == self._signature:
+            return
+        self._signature = signature
+        while child := self.content.get_first_child():
+            self.content.remove(child)
+        self._rows.clear()
+        if apps:
+            group = Adw.PreferencesGroup()
+            for app in apps:
+                group.add(self._row(app))
+            self.content.append(group)
+        if loose:
+            group = Adw.PreferencesGroup(
+                title=_("Not in the menu"),
+                description=_("AppImages in your folders that have no menu entry yet."))
+            for path in loose:
+                group.add(self._loose_row(path))
+            self.content.append(group)
+        self.set_visible_child_name("list" if apps or loose else "empty")
+        if apps and installer.sandbox_restricted():  # looking into the images takes a moment
+            run_async(lambda: {a.desktop_file: a for a in apps if installer.sandbox_problem(a)},
+                      self._mark_sandbox_problems)
+
+    def _mark_sandbox_problems(self, problems, error) -> None:
+        for desktop_file, app in (problems or {}).items():
+            slot = self._rows.get(desktop_file)
+            if slot is None or slot.get_first_child():
+                continue  # list was rebuilt meanwhile, or already marked
+            tip = _("May not start: Ubuntu blocks the sandbox")
+            button = Gtk.Button(icon_name="dialog-warning-symbolic", valign=Gtk.Align.CENTER,
+                                css_classes=["flat", "warning"], tooltip_text=tip)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [f"{tip}: {app.name}"])
+            button.connect("clicked", lambda *_args, a=app: self.window.offer_sandbox_fix(a))
+            slot.append(button)
+
+    def _row(self, app: installer.InstalledApp) -> Adw.ActionRow:
+        parts = [] if app.managed else [_("External")]
+        parts += [p for p in (app.version, GLib.format_size(app.size) if app.exists else "") if p]
+        row = Adw.ActionRow(title=app.name, use_markup=False)
+        if app.exists:
+            row.set_subtitle(" · ".join(parts + [pretty_path(app.appimage_path.parent)]))
+        else:
+            row.set_subtitle(_("File missing"))
+            row.add_css_class("error")
+        row.set_subtitle_lines(1)
+
+        icon = Gtk.Image()
+        set_icon(icon, app.icon_display, 48)
+        row.add_prefix(icon)
+
+        slot = Gtk.Box()  # filled with a warning button if the app will not start
+        row.add_suffix(slot)
+        self._rows[app.desktop_file] = slot
+
+        def button(icon_name: str, tooltip: str, callback) -> Gtk.Button:
+            b = Gtk.Button(icon_name=icon_name, valign=Gtk.Align.CENTER, css_classes=["flat"],
+                           tooltip_text=tooltip)
+            b.update_property([Gtk.AccessibleProperty.LABEL], [f"{tooltip}: {app.name}"])
+            b.connect("clicked", lambda *_args: callback(app))
+            row.add_suffix(b)
+            return b
+
+        if app.exists:
+            button("media-playback-start-symbolic", _("Open"), self.window.launch)
+        if app.exec is not None:
+            button("document-edit-symbolic", _("Edit"), lambda a: EditDialog(self.window, a).present(self.window))
+        row.add_suffix(self._row_menu(app))
+        return row
+
+    def _row_menu(self, app: installer.InstalledApp) -> Gtk.MenuButton:
+        actions = Gio.SimpleActionGroup()
+        for name, callback, enabled in (("show", self._show_in_files, app.exists),
+                                        ("uninstall", self._confirm_uninstall, True)):
+            action = Gio.SimpleAction.new(name, None)
+            action.set_enabled(enabled)
+            action.connect("activate", lambda *_args, cb=callback: cb(app))
+            actions.add_action(action)
+        menu = Gio.Menu()
+        menu.append(_("Show in Files"), "row.show")
+        menu.append(_("Uninstall"), "row.uninstall")
+        more = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, valign=Gtk.Align.CENTER,
+                              css_classes=["flat"], tooltip_text=_("More actions"))
+        more.update_property([Gtk.AccessibleProperty.LABEL], [f"{_('More actions')}: {app.name}"])
+        more.insert_action_group("row", actions)
+        return more
+
+    def _show_in_files(self, app: installer.InstalledApp) -> None:
+        launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(app.appimage_path)))
+
+        def done(source, result) -> None:
+            try:
+                source.open_containing_folder_finish(result)
+            except GLib.Error as exc:
+                if not exc.matches(Gtk.dialog_error_quark(), int(Gtk.DialogError.DISMISSED)):
+                    alert(self.window, _("Could not open the folder"), exc.message)
+
+        launcher.open_containing_folder(self.window, None, done)
+
+    def _loose_row(self, path: Path) -> Adw.ActionRow:
+        row = Adw.ActionRow(title=appimage.guess_name(path), use_markup=False)
+        try:
+            size = GLib.format_size(path.stat().st_size)
+        except OSError:
+            size = ""
+        row.set_subtitle(" · ".join(p for p in (size, pretty_path(path.parent)) if p))
+        row.set_subtitle_lines(1)
+        icon = Gtk.Image()
+        set_icon(icon, None, 48)
+        row.add_prefix(icon)
+        add = Gtk.Button(label=_("Add to menu"), valign=Gtk.Align.CENTER, css_classes=["flat"])
+        add.connect("clicked", lambda *_args: self.window.open_file(path, in_place=True))
+        row.add_suffix(add)
+        return row
+
+    def _confirm_uninstall(self, app: installer.InstalledApp) -> None:
+        def respond(response: str) -> None:
+            if response != "uninstall":
+                return
+            try:
+                installer.uninstall(app)
+            except installer.InstallError as exc:
+                alert(self.window, _("Uninstalling failed"), _(str(exc)))
+                return
+            self.refresh()
+            self.window.toast(_("{name} was uninstalled").format(name=app.name))
+
+        body = (_("The AppImage file, its menu entry and its icon will be removed.") if app.icon_path
+                else _("The AppImage file and its menu entry will be removed."))
+        alert(self.window, _("Uninstall “{name}”?").format(name=app.name), body,
+              [("uninstall", _("Uninstall"), Adw.ResponseAppearance.DESTRUCTIVE)], respond)
+
+
+# --------------------------------------------------------------------------
+# Window & application
+# --------------------------------------------------------------------------
+
+EARLY_EXIT_SECONDS = 15  # an app that dies this soon after starting failed to start
+
+
+class MainWindow(Adw.ApplicationWindow):
+    def __init__(self, app: Adw.Application):
+        super().__init__(application=app, title=APP_NAME, default_width=640, default_height=720)
+        self.set_size_request(360, 480)
+
+        self.stack = Adw.ViewStack()
+        self.installed_view = InstalledView(self)
+        self.install_view = InstallView(self)
+        self.stack.add_titled_with_icon(self.install_view, "install", _("Install"), "folder-download-symbolic")
+        self.stack.add_titled_with_icon(self.installed_view, "installed", _("Installed"), "view-list-symbolic")
+        self.stack.connect("notify::visible-child-name", self._on_tab_changed)
+
+        header_switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+        header = Adw.HeaderBar(title_widget=header_switcher)
+        languages = Gio.Menu()
+        languages.append("English", "app.language('en')")
+        languages.append("Deutsch", "app.language('de')")
+        main_menu = Gio.Menu()
+        section_open, section_lang, section_app = Gio.Menu(), Gio.Menu(), Gio.Menu()
+        section_open.append(_("Choose AppImage…"), "app.open")
+        section_lang.append_submenu(_("Language"), languages)
+        section_app.append(_("About AppImage Manager"), "app.about")
+        section_app.append(_("Quit"), "app.quit")
+        for section in (section_open, section_lang, section_app):
+            main_menu.append_section(None, section)
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=main_menu,
+                                       primary=True, tooltip_text=_("Main menu")))
+        bottom_switcher = Adw.ViewSwitcherBar(stack=self.stack)
+
+        view = Adw.ToolbarView(content=self.stack)
+        view.add_top_bar(header)
+        view.add_bottom_bar(bottom_switcher)
+        self.toasts = Adw.ToastOverlay(child=view)
+        self.set_content(self.toasts)
+        self.connect("notify::is-active", self._on_active_changed)
+        self.connect("close-request", self._on_close_request)
+
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 520sp"))
+        narrow.add_setter(bottom_switcher, "reveal", True)
+        narrow.add_setter(header_switcher, "visible", False)
+        self.add_breakpoint(narrow)
+
+        # drag & drop anywhere in the window
+        target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        target.connect("drop", self._on_drop)
+        target.connect("enter", lambda *_: self._set_hover(True) or Gdk.DragAction.COPY)
+        target.connect("leave", lambda *_: self._set_hover(False))
+        self.toasts.add_controller(target)
+
+    # -- API used by the pages ---------------------------------------------------
+
+    def toast(self, message: str) -> None:
+        self.toasts.add_toast(Adw.Toast(title=message))
+
+    def show_install_tab(self) -> None:
+        self.stack.set_visible_child_name("install")
+
+    def open_file(self, path: Path, in_place: bool = False) -> None:
+        self.install_view.load(path, in_place)
+
+    def launch(self, app: installer.InstalledApp) -> None:
+        """Start the app and explain it if it dies right away (e.g. blocked sandbox)."""
+        info = Gio.DesktopAppInfo.new_from_filename(str(app.desktop_file))
+        started = GLib.get_monotonic_time()
+
+        def on_pid(_info, pid, *_data) -> None:
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid,
+                                 lambda _pid, status, *_d: self._on_app_exited(app, status, started))
+
+        try:
+            if info is None:
+                raise GLib.Error("invalid desktop entry")
+            info.launch_uris_as_manager([], launch_context(), GLib.SpawnFlags.DO_NOT_REAP_CHILD,
+                                       None, None, on_pid, None)
+        except GLib.Error as exc:
+            alert(self, _("Could not start the application"), exc.message)
+
+    def _on_app_exited(self, app: installer.InstalledApp, status: int, started: int) -> None:
+        if (GLib.get_monotonic_time() - started) / 1_000_000 > EARLY_EXIT_SECONDS:
+            return  # it ran for a while - whatever happened later is not a start problem
+        try:
+            GLib.spawn_check_wait_status(status)
+            return  # exited cleanly (e.g. handed over to a running instance)
+        except GLib.Error:
+            pass
+
+        def current() -> tuple[installer.InstalledApp, bool]:  # entry may have been edited meanwhile
+            fresh = next((a for a in installer.list_installed() if a.desktop_file == app.desktop_file), app)
+            return fresh, installer.sandbox_problem(fresh)
+
+        def decide(result, error) -> None:
+            fresh, blocked = result if error is None else (app, False)
+            if blocked:
+                self.offer_sandbox_fix(fresh, relaunch=True)
+            else:
+                alert(self, _("“{name}” closed right after starting").format(name=app.name),
+                      _("It may need different launch options or something is missing. "
+                        "Start it from a terminal to see the error message."))
+
+        run_async(current, decide)
+
+    def offer_sandbox_fix(self, app: installer.InstalledApp, relaunch: bool = False) -> None:
+        """Explain the blocked Electron sandbox and offer to add ``--no-sandbox``."""
+        def respond(response: str) -> None:
+            if response != "fix":
+                return
+
+            def done(updated, error) -> None:
+                if error is not None:
+                    alert(self, _("Saving failed"), _(str(error)))
+                    return
+                self.installed_view.refresh()
+                self.toast(_("{name} was saved").format(name=updated.name))
+                if relaunch:
+                    self.launch(updated)
+
+            run_async(lambda: installer.enable_no_sandbox(app), done)
+
+        label = _("Disable sandbox and start") if relaunch else _("Disable sandbox")
+        alert(self, _("Ubuntu blocks the start of this app"), _("“{name}” is based on Electron. Ubuntu prevents such apps from starting their sandbox, so they close immediately. Disabling the sandbox (--no-sandbox) fixes this but lowers protection against untrusted content.").format(name=app.name),
+              [("fix", label, Adw.ResponseAppearance.SUGGESTED)], respond)
+
+    # -- internals -----------------------------------------------------------------
+
+    def _on_active_changed(self, *_args) -> None:
+        """Things change outside the app too (files deleted, entries added): catch up on focus."""
+        if self.is_active() and self.stack.get_visible_child_name() == "installed":
+            self.installed_view.refresh(only_if_changed=True)
+
+    def _on_close_request(self, *_args) -> bool:
+        if self.install_view.busy:  # closing now would leave a half-copied file behind
+            self.toast(_("Please wait until the installation is finished."))
+            return True
+        return False
+
+    def _on_tab_changed(self, *_args) -> None:
+        if self.stack.get_visible_child_name() == "installed":
+            self.installed_view.refresh()
+
+    def _set_hover(self, on: bool) -> None:
+        page = self.install_view.drop_page
+        (page.add_css_class if on else page.remove_css_class)("drop-hover")
+
+    def _on_drop(self, _target, value, _x, _y) -> bool:
+        self._set_hover(False)
+        files = value.get_files() if isinstance(value, Gdk.FileList) else []
+        for f in files:
+            if f.get_path():
+                self.open_file(Path(f.get_path()))
+                return True
+        return False
+
+
+class Application(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        GLib.set_application_name(APP_NAME)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        i18n.set_language(settings.get_language())  # before any widget with text is built
+        action = Gio.SimpleAction.new_stateful(
+            "language", GLib.VariantType.new("s"), GLib.Variant.new_string(i18n.get_language()))
+        action.connect("activate", self._on_language)
+        self.add_action(action)
+        for name, callback in (("open", self._on_open), ("about", self._on_about), ("quit", self._on_quit)):
+            simple = Gio.SimpleAction.new(name, None)
+            simple.connect("activate", callback)
+            self.add_action(simple)
+        self.set_accels_for_action("app.open", ["<Control>o"])
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        display = Gdk.Display.get_default()
+        Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        # when running from a source checkout the app icon is not installed system-wide
+        bundled = Path(__file__).resolve().parent.parent / "data" / "icons"
+        if bundled.is_dir():
+            Gtk.IconTheme.get_for_display(display).add_search_path(str(bundled))
+        Gtk.Window.set_default_icon_name(APP_ID)
+
+    def _on_open(self, *_args) -> None:
+        win = self.props.active_window
+        if win is not None and not win.install_view.busy:
+            win.show_install_tab()
+            win.install_view.choose_file()
+
+    def _on_about(self, *_args) -> None:
+        about = Adw.AboutDialog(
+            application_name=APP_NAME, application_icon=APP_ID, version=__version__,
+            comments=_("Install and manage AppImages"), developer_name="Vik033",
+            copyright="© 2026 Vik033", license_type=Gtk.License.GPL_3_0,
+            website=WEBSITE, issue_url=WEBSITE + "/issues")
+        about.present(self.props.active_window)
+
+    def _on_quit(self, *_args) -> None:
+        win = self.props.active_window
+        if win is not None and win.install_view.busy:
+            win.toast(_("Please wait until the installation is finished."))
+            return
+        self.quit()
+
+    def _on_language(self, action: Gio.SimpleAction, param: GLib.Variant) -> None:
+        lang = param.get_string()
+        if lang == i18n.get_language():
+            return
+        old = self.props.active_window
+        if old is not None and old.install_view.busy:  # a rebuild would lose the running install
+            old.toast(_("Please wait until the installation is finished."))
+            return
+        settings.save(language=lang)
+        i18n.set_language(lang)
+        action.set_state(param)
+        if old is not None:
+            self._rebuild(old)
+
+    def _rebuild(self, old: MainWindow) -> None:
+        """Texts are set when widgets are built, so a language change builds a fresh window."""
+        new = MainWindow(self)
+        new.set_default_size(old.get_width(), old.get_height())
+        if old.is_maximized():
+            new.maximize()
+        new.stack.set_visible_child_name(old.stack.get_visible_child_name())
+        new.present()
+        old.destroy()
+
+    def _window(self) -> MainWindow:
+        return self.props.active_window or MainWindow(self)
+
+    def do_activate(self):
+        self._window().present()
+
+    def do_open(self, files, _n_files, _hint):
+        win = self._window()
+        win.present()
+        for f in files:
+            if f.get_path():
+                win.open_file(Path(f.get_path()))
+                break

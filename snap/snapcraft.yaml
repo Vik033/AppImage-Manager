@@ -1,0 +1,61 @@
+# DRAFT - NOT BUILT OR TESTED YET. snapcraft was not available where this was written.
+# See docs/PUBLISHING.md for how to build, test and publish it.
+name: appimage-manager
+title: AppImage Manager
+base: core24
+adopt-info: appimage-manager        # version, summary and description come from the metainfo file
+summary: Install and manage AppImages
+description: |
+  AppImage Manager makes AppImages feel like normal applications. Pick a file or drop it
+  into the window, choose where it should live, and it appears in your application menu
+  with its name and icon, even if the AppImage has never been run before.
+license: GPL-3.0+
+grade: devel                        # change to "stable" once the snap was built and tested
+confinement: classic                # strict does not work, see docs/PUBLISHING.md (needs store approval)
+icon: data/icons/hicolor/scalable/apps/io.github.vik033.AppImageManager.svg
+website: https://github.com/Vik033/AppImage-Manager
+source-code: https://github.com/Vik033/AppImage-Manager
+issues: https://github.com/Vik033/AppImage-Manager/issues
+
+apps:
+  appimage-manager:
+    command: bin/appimage-manager
+    common-id: io.github.vik033.AppImageManager
+    desktop: usr/share/applications/io.github.vik033.AppImageManager.desktop
+    environment:
+      # Debian's python3-gi lives here; the typelibs for GTK 4 / libadwaita next to the libraries.
+      PYTHONPATH: $SNAP/usr/lib/python3/dist-packages:$PYTHONPATH
+      GI_TYPELIB_PATH: $SNAP/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/girepository-1.0
+      LD_LIBRARY_PATH: $SNAP/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET:$LD_LIBRARY_PATH
+      XDG_DATA_DIRS: $SNAP/usr/share:$XDG_DATA_DIRS
+
+parts:
+  appimage-manager:
+    plugin: nil
+    source: .
+    parse-info: [usr/share/metainfo/io.github.vik033.AppImageManager.metainfo.xml]
+    stage-packages:
+      - python3
+      - python3-gi
+      - gir1.2-gtk-4.0
+      - gir1.2-adw-1
+      - librsvg2-common            # SVG icons in GTK
+      - adwaita-icon-theme
+      - shared-mime-info
+      - dconf-gsettings-backend
+      - squashfs-tools             # unsquashfs: reads name/icon without running the AppImage
+      - desktop-file-utils         # update-desktop-database
+    override-build: |
+      set -eu
+      craftctl default
+      install -d "$CRAFT_PART_INSTALL/usr/lib/python3/dist-packages"
+      cp -r appimage_manager "$CRAFT_PART_INSTALL/usr/lib/python3/dist-packages/"
+      install -Dm644 data/io.github.vik033.AppImageManager.desktop \
+        "$CRAFT_PART_INSTALL/usr/share/applications/io.github.vik033.AppImageManager.desktop"
+      install -Dm644 data/icons/hicolor/scalable/apps/io.github.vik033.AppImageManager.svg \
+        "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/io.github.vik033.AppImageManager.svg"
+      install -Dm644 data/io.github.vik033.AppImageManager.metainfo.xml \
+        "$CRAFT_PART_INSTALL/usr/share/metainfo/io.github.vik033.AppImageManager.metainfo.xml"
+      install -d "$CRAFT_PART_INSTALL/bin"
+      printf '%s\n' '#!/bin/sh' 'exec python3 -m appimage_manager "$@"' > "$CRAFT_PART_INSTALL/bin/appimage-manager"
+      chmod 755 "$CRAFT_PART_INSTALL/bin/appimage-manager"

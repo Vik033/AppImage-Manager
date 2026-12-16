@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.vik033.AppImageManager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>AppImage Manager</name>
+  <summary>Install and manage AppImages</summary>
+  <summary xml:lang="de">AppImages installieren und verwalten</summary>
+  <developer id="io.github.vik033">
+    <name>Vik033</name>
+  </developer>
+
+  <description>
+    <p>AppImage Manager makes AppImages feel like normal applications. Pick a file or drop it into the window, choose where it should live, and it appears in your application menu with its name and icon, even if the AppImage has never been run before.</p>
+    <p xml:lang="de">AppImage Manager lässt AppImages wie normale Anwendungen wirken. Wähle eine Datei aus oder ziehe sie ins Fenster, lege fest, wo sie liegen soll, und sie erscheint mit Name und Symbol im Anwendungsmenü, auch wenn das AppImage noch nie gestartet wurde.</p>
+    <ul>
+      <li>Reads name and icon from the AppImage without running it</li>
+      <li xml:lang="de">Liest Name und Symbol aus dem AppImage, ohne es auszuführen</li>
+      <li>Use the icon from the AppImage, your own image, or none, and change it later</li>
+      <li xml:lang="de">Symbol aus dem AppImage, eigenes Bild oder keines, jederzeit änderbar</li>
+      <li>Move an installed AppImage to another folder or edit its launch options</li>
+      <li xml:lang="de">Installierte AppImages in einen anderen Ordner verschieben und Startoptionen bearbeiten</li>
+      <li>Finds menu entries you created by hand and AppImages without a menu entry</li>
+      <li xml:lang="de">Findet von Hand angelegte Menüeinträge und AppImages ohne Menüeintrag</li>
+      <li>Recognizes Electron apps and offers to disable their sandbox where the system blocks it</li>
+      <li xml:lang="de">Erkennt Electron-Apps und bietet an, deren Sandbox zu deaktivieren, wenn das System sie blockiert</li>
+      <li>Uninstalling removes the file, the menu entry and the icon</li>
+      <li xml:lang="de">Beim Deinstallieren werden Datei, Menüeintrag und Symbol entfernt</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.vik033.AppImageManager.desktop</launchable>
+  <provides>
+    <binary>appimage-manager</binary>
+  </provides>
+  <url type="homepage">https://github.com/Vik033/AppImage-Manager</url>
+  <url type="bugtracker">https://github.com/Vik033/AppImage-Manager/issues</url>
+  <url type="vcs-browser">https://github.com/Vik033/AppImage-Manager</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Installed apps, including entries you made by hand</caption>
+      <image type="source">https://raw.githubusercontent.com/Vik033/AppImage-Manager/main/data/screenshots/03-installed.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose name, icon and location, then install</caption>
+      <image type="source">https://raw.githubusercontent.com/Vik033/AppImage-Manager/main/data/screenshots/02-install.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Change name, icon, launch options and location later</caption>
+      <image type="source">https://raw.githubusercontent.com/Vik033/AppImage-Manager/main/data/screenshots/04-edit.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Drop an AppImage into the window to start</caption>
+      <image type="source">https://raw.githubusercontent.com/Vik033/AppImage-Manager/main/data/screenshots/01-start.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-16">
+      <description>
+        <p>First release: install, edit and uninstall AppImages, Electron sandbox help, English and German.</p>
+      </description>
+    </release>
+  </releases>
+</component>

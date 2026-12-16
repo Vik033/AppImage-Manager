@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=AppImage Manager
+Name[de]=AppImage-Manager
+Comment=Install and manage AppImages
+Comment[de]=AppImages installieren und verwalten
+Exec=appimage-manager %f
+Icon=io.github.vik033.AppImageManager
+Terminal=false
+Categories=Utility;GTK;
+Keywords=AppImage;Install;Uninstall;Manager;
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;
+StartupNotify=true
