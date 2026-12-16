@@ -153,7 +153,9 @@ class InstallView(Gtk.Stack):
         buttons.append(self.install_button)
         box.append(buttons)
         self.run_once_button = Gtk.Button(
-            label=_("Run once without installing"), css_classes=["flat"], halign=Gtk.Align.CENTER,
+            child=Adw.ButtonContent(icon_name="media-playback-start-symbolic",
+                                    label=_("Run once without installing")),
+            css_classes=["pill"], halign=Gtk.Align.CENTER,
             tooltip_text=_("The file is made executable and started. Nothing is installed."))
         self.run_once_button.connect("clicked", lambda *_args: self._run_once())
         box.append(self.run_once_button)
