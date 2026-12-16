@@ -55,7 +55,8 @@ A snap is being prepared and is not available yet.
 ## How to use it
 
 1. **Get an AppImage** from the website of the app you want (look for *Download → AppImage*).
-2. **Open AppImage Manager** and click **Choose AppImage…** (or drag the file into the window).
+2. **Open AppImage Manager** and click **Choose AppImage…** (or drag the file into the window, or double-click the
+   file once you switched on *Open AppImages with this app* in the ☰ menu).
 3. Check the name, pick an icon and click **Install**. The app now appears in your menu.
 
 Everything else is in the **Installed** tab: start an app, change its name or icon, move it to another folder,
@@ -74,6 +75,11 @@ check for updates, or uninstall it (this removes the file, the menu entry and th
 - **Electron apps**: on Ubuntu 24.04+ many of them do not start because the system blocks their sandbox.
   AppImage Manager recognizes them, offers the fix (`--no-sandbox`), warns about entries that will not start and
   explains it if an app closes right after you start it from the app.
+- **Double-click to install**: in the ☰ menu, *Open AppImages with this app* makes your file manager open AppImages
+  here. (Needs the installed version of AppImage Manager, from the `.deb` or `install-user.sh`.)
+- **Run once without installing**: try an AppImage first; the file is made executable and started, nothing is installed.
+- **Warns about missing FUSE**: older AppImages cannot start without the FUSE 2 library. AppImage Manager tells you
+  before you install, and again if such an app closes right after starting, with the exact command for your system.
 - Drag & drop, keyboard shortcuts (`Ctrl+O`, `Ctrl+U`, `Ctrl+Q`), light/dark/system theme, English and German.
 
 ## Questions and problems
@@ -85,8 +91,8 @@ check for updates, or uninstall it (this removes the file, the menu entry and th
   offers **Disable sandbox and start**. You can also switch **Disable sandbox** on in the ✎ edit dialog.
 - Starting it from the application menu shows no message (the desktop starts it directly). A **⚠** next to the
   entry in the *Installed* tab tells you it will probably not start.
-- Many AppImages need the FUSE 2 library. On Ubuntu/Debian: `sudo apt install libfuse2` (Ubuntu 24.04 and newer:
-  `libfuse2t64`).
+- Older AppImages need the FUSE 2 library. AppImage Manager warns you about this in the install window and after a
+  failed start, with the command for your system (on Ubuntu 24.04 and newer: `sudo apt install libfuse2t64`).
 </details>
 
 <details>
@@ -132,7 +138,7 @@ create with this app are never touched unless you edit them. See also [SECURITY.
 sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 squashfs-tools desktop-file-utils gcc
 git clone https://github.com/Vik033/AppImage-Manager.git && cd AppImage-Manager
 python3 -m appimage_manager              # run from the source folder
-python3 -m pytest                        # ~150 tests, they never touch your real home folder
+python3 -m pytest                        # ~170 tests, they never touch your real home folder
 scripts/build-deb.sh                     # builds dist/appimage-manager_<version>_all.deb
 python3 scripts/make_screenshots.py      # re-creates the screenshots
 ```

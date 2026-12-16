@@ -12,7 +12,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import installer, paths  # noqa: E402
 from .i18n import _  # noqa: E402
@@ -50,6 +50,12 @@ def set_icon(image: Gtk.Image, icon: Path | str | None, size: int) -> None:
     else:
         image.set_from_icon_name(text if text and not text.startswith("/") else GENERIC_ICON)
     image.set_pixel_size(size)
+
+
+def copy_to_clipboard(text: str) -> None:
+    display = Gdk.Display.get_default()
+    if display is not None:
+        display.get_clipboard().set(text)
 
 
 def pretty_path(path: Path) -> str:

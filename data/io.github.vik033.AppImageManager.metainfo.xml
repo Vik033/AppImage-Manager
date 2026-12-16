@@ -26,6 +26,10 @@
       <li xml:lang="de">Findet von Hand angelegte Menüeinträge und AppImages ohne Menüeintrag</li>
       <li>Checks for newer versions when you ask it to, and updates the file while keeping name, icon and launch options</li>
       <li xml:lang="de">Sucht auf Wunsch nach neueren Versionen und aktualisiert die Datei, Name, Symbol und Startoptionen bleiben erhalten</li>
+      <li>Open AppImages with a double-click, or run one once without installing it</li>
+      <li xml:lang="de">AppImages per Doppelklick öffnen oder einmal ausführen, ohne sie zu installieren</li>
+      <li>Warns when an older AppImage needs the FUSE 2 library and shows the command to install it</li>
+      <li xml:lang="de">Warnt, wenn ein älteres AppImage die FUSE-2-Bibliothek braucht, und zeigt den Installationsbefehl</li>
       <li>Recognizes Electron apps and offers to disable their sandbox where the system blocks it</li>
       <li xml:lang="de">Erkennt Electron-Apps und bietet an, deren Sandbox zu deaktivieren, wenn das System sie blockiert</li>
       <li>Uninstalling removes the file, the menu entry and the icon</li>

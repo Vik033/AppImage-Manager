@@ -45,6 +45,9 @@ welchen Befehl du ausführen musst. Entfernen: `bash scripts/install-user.sh --u
 Alles Weitere findest du im Reiter **Installiert**: starten, Namen oder Symbol ändern, in einen anderen Ordner
 verschieben, nach Updates suchen oder deinstallieren (entfernt Datei, Menüeintrag und Symbol).
 
+Praktisch: Im Menü ☰ schaltest du **AppImages mit dieser App öffnen** ein, dann genügt ein Doppelklick auf eine
+AppImage-Datei im Dateimanager. Mit **Einmal ausführen, ohne zu installieren** probierst du ein Programm erst aus.
+
 Die Sprache stellst du im Menü ☰ → *Sprache* um (Englisch ist voreingestellt), dort wählst du auch hell, dunkel
 oder Systemstandard.
 
@@ -53,8 +56,8 @@ oder Systemstandard.
 - Starte es im AppImage Manager mit dem ▶-Knopf. Bei Electron-Programmen erklärt eine Meldung das Problem und
   bietet **Sandbox deaktivieren und starten** an.
 - Ein **⚠** neben dem Eintrag im Reiter *Installiert* zeigt, dass es wahrscheinlich nicht startet.
-- Viele AppImages brauchen die FUSE-2-Bibliothek: `sudo apt install libfuse2` (Ubuntu 24.04 und neuer:
-  `libfuse2t64`).
+- Ältere AppImages brauchen die FUSE-2-Bibliothek. Der AppImage Manager warnt davor im Installationsfenster und nach
+  einem Fehlstart und nennt den passenden Befehl (Ubuntu 24.04 und neuer: `sudo apt install libfuse2t64`).
 
 ## Lizenz
 

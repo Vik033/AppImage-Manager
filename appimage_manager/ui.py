@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import gi
@@ -12,12 +13,13 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, WEBSITE, __version__, appimage, i18n, installer, paths, settings, updates  # noqa: E402
+from . import (APP_ID, APP_NAME, WEBSITE, __version__, appimage, desktop, fuse, i18n, installer,  # noqa: E402
+               mimedefault, paths, settings, updates)
 from .edit_dialog import EditDialog  # noqa: E402
 from .i18n import _  # noqa: E402
 from .launch import launch_context  # noqa: E402
 from .update_dialog import UpdateDialog  # noqa: E402
-from .ui_common import (CSS, IconChooser, alert, make_filter, pick_file, pick_folder,  # noqa: E402
+from .ui_common import (CSS, IconChooser, alert, copy_to_clipboard, make_filter, pick_file, pick_folder,  # noqa: E402
                         pretty_path, run_async, set_icon)
 
 
@@ -100,7 +102,15 @@ class InstallView(Gtk.Stack):
         self.read_details_button = Gtk.Button(label=_("Read details from the app…"), visible=False,
                                               css_classes=["pill"], halign=Gtk.Align.CENTER)
         self.read_details_button.connect("clicked", lambda *_args: self._confirm_read_details())
-        for w in (self.preview, self.head_name, self.head_file, self.head_note, self.read_details_button):
+        self.fuse_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER, visible=False)
+        self.fuse_label = Gtk.Label(css_classes=["caption"], wrap=True, justify=Gtk.Justification.CENTER)
+        self.fuse_command = Gtk.Label(css_classes=["monospace", "caption"], selectable=True, wrap=True,
+                                      justify=Gtk.Justification.CENTER)
+        self.fuse_copy = Gtk.Button(label=_("Copy command"), css_classes=["flat"], halign=Gtk.Align.CENTER)
+        self.fuse_copy.connect("clicked", lambda *_args: copy_to_clipboard(self.fuse_command.get_text()))
+        for w in (self.fuse_label, self.fuse_command, self.fuse_copy):
+            self.fuse_box.append(w)
+        for w in (self.preview, self.head_name, self.head_file, self.head_note, self.read_details_button, self.fuse_box):
             head.append(w)
         box.append(head)
 
@@ -142,6 +152,11 @@ class InstallView(Gtk.Stack):
         buttons.append(cancel)
         buttons.append(self.install_button)
         box.append(buttons)
+        self.run_once_button = Gtk.Button(
+            label=_("Run once without installing"), css_classes=["flat"], halign=Gtk.Align.CENTER,
+            tooltip_text=_("The file is made executable and started. Nothing is installed."))
+        self.run_once_button.connect("clicked", lambda *_args: self._run_once())
+        box.append(self.run_once_button)
 
         clamp = Adw.Clamp(maximum_size=520, tightening_threshold=400, child=box)
         return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=clamp)
@@ -157,6 +172,13 @@ class InstallView(Gtk.Stack):
 
     def load(self, path: Path, in_place: bool = False) -> None:
         if self._busy:
+            return
+        known = None if in_place else self._installed_entry(path)
+        if known is not None:  # e.g. double-click on an app that is already in the menu
+            alert(self.window, _("“{name}” is already installed").format(name=known.name),
+                  _("This file belongs to an app you installed. You can start it from here."),
+                  [("start", _("Start"), Adw.ResponseAppearance.SUGGESTED)],
+                  lambda response: response == "start" and self.window.launch(known))
             return
         self._busy = True
         self.window.show_install_tab()
@@ -184,6 +206,7 @@ class InstallView(Gtk.Stack):
         self.read_details_button.set_visible(info.preview_limited)
         self.icons.set_modes((["bundled"] if info.icon_path else []) + ["none", "custom"])
         # Electron apps cannot start their sandbox where Ubuntu restricts user namespaces
+        self._update_fuse_note(info.path)
         self.sandbox_row.set_visible(info.is_electron)
         self.sandbox_row.set_active(info.is_electron and installer.sandbox_restricted())
 
@@ -196,6 +219,29 @@ class InstallView(Gtk.Stack):
         self._update_preview()
         self.set_visible_child_name("form")
         self.name_row.grab_focus()
+
+    @staticmethod
+    def _installed_entry(path: Path) -> installer.InstalledApp | None:
+        target = os.path.realpath(path)
+        return next((a for a in installer.list_installed() if os.path.realpath(a.appimage_path) == target), None)
+
+    def _update_fuse_note(self, path: Path) -> None:
+        """Older AppImages cannot start without FUSE 2 - say so before the user installs."""
+        missing = fuse.is_missing(path)
+        self.fuse_box.set_visible(missing)
+        if not missing:
+            return
+        command = fuse.install_command()
+        self.fuse_label.set_label(_("This AppImage needs a component called FUSE 2 that is not installed on this computer, so it would not start.") + " " + (_("Install it with this command, then try again:") if command else _("Install the package that provides “libfuse.so.2” for your system, then try again.")))
+        self.fuse_command.set_label(command or "")
+        self.fuse_command.set_visible(bool(command))
+        self.fuse_copy.set_visible(bool(command))
+
+    def _run_once(self) -> None:
+        if self.info is None:
+            return
+        sandbox = self.sandbox_row.get_visible() and self.sandbox_row.get_active()
+        self.window.run_once(self.info.path, self.name_row.get_text().strip() or self.info.name, sandbox)
 
     # ---- reading details through the AppImage's own extractor ---------------------
 
@@ -522,6 +568,7 @@ class MainWindow(Adw.ApplicationWindow):
         themes.append(_("Light"), "app.theme('light')")
         themes.append(_("Dark"), "app.theme('dark')")
         section_lang.append_submenu(_("Appearance"), themes)
+        section_lang.append(_("Open AppImages with this app"), "app.default-handler")
         section_app.append(_("About AppImage Manager"), "app.about")
         section_app.append(_("Quit"), "app.quit")
         for section in (section_open, section_lang, section_app):
@@ -565,13 +612,29 @@ class MainWindow(Adw.ApplicationWindow):
         self.install_view.load(path, in_place)
 
     def launch(self, app: installer.InstalledApp) -> None:
-        """Start the app and explain it if it dies right away (e.g. blocked sandbox)."""
-        info = Gio.DesktopAppInfo.new_from_filename(str(app.desktop_file))
+        """Start an installed app and explain it if it dies right away (e.g. blocked sandbox)."""
+        self._start(Gio.DesktopAppInfo.new_from_filename(str(app.desktop_file)), app.name, app, app.appimage_path)
+
+    def run_once(self, path: Path, name: str, sandbox: bool) -> None:
+        """Start an AppImage without installing it (it is made executable if needed)."""
+        try:
+            mode = path.stat().st_mode
+            if not os.access(path, os.X_OK):
+                path.chmod(mode | 0o755)
+            parts = desktop.ExecParts(program=str(path), options=[installer.NO_SANDBOX] if sandbox else [])
+            info = Gio.AppInfo.create_from_commandline(parts.to_exec(), name, Gio.AppInfoCreateFlags.NONE)
+        except (OSError, GLib.Error) as exc:
+            alert(self, _("Could not start the application"), getattr(exc, "strerror", None) or str(exc))
+            return
+        self.toast(_("Started {name}").format(name=name))
+        self._start(info, name, None, path)
+
+    def _start(self, info, name: str, app: installer.InstalledApp | None, path: Path | None) -> None:
         started = GLib.get_monotonic_time()
 
         def on_pid(_info, pid, *_data) -> None:
             GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid,
-                                 lambda _pid, status, *_d: self._on_app_exited(app, status, started))
+                                 lambda _pid, status, *_d: self._on_app_exited(app, name, path, status, started))
 
         try:
             if info is None:
@@ -581,7 +644,8 @@ class MainWindow(Adw.ApplicationWindow):
         except GLib.Error as exc:
             alert(self, _("Could not start the application"), exc.message)
 
-    def _on_app_exited(self, app: installer.InstalledApp, status: int, started: int) -> None:
+    def _on_app_exited(self, app: installer.InstalledApp | None, name: str, path: Path | None,
+                       status: int, started: int) -> None:
         if (GLib.get_monotonic_time() - started) / 1_000_000 > EARLY_EXIT_SECONDS:
             return  # it ran for a while - whatever happened later is not a start problem
         try:
@@ -590,20 +654,31 @@ class MainWindow(Adw.ApplicationWindow):
         except GLib.Error:
             pass
 
-        def current() -> tuple[installer.InstalledApp, bool]:  # entry may have been edited meanwhile
-            fresh = next((a for a in installer.list_installed() if a.desktop_file == app.desktop_file), app)
-            return fresh, installer.sandbox_problem(fresh)
+        def current():  # the entry may have been edited meanwhile; only installed apps can get the sandbox fix
+            fresh = (next((a for a in installer.list_installed() if a.desktop_file == app.desktop_file), app)
+                     if app is not None else None)
+            return fresh, bool(fresh and installer.sandbox_problem(fresh)), bool(path and fuse.is_missing(path))
 
         def decide(result, error) -> None:
-            fresh, blocked = result if error is None else (app, False)
+            fresh, blocked, no_fuse = result if error is None else (app, False, False)
             if blocked:
                 self.offer_sandbox_fix(fresh, relaunch=True)
+            elif no_fuse:
+                self.offer_fuse_help(name)
             else:
-                alert(self, _("“{name}” closed right after starting").format(name=app.name),
+                alert(self, _("“{name}” closed right after starting").format(name=name),
                       _("It may need different launch options or something is missing. "
                         "Start it from a terminal to see the error message."))
 
         run_async(current, decide)
+
+    def offer_fuse_help(self, name: str) -> None:
+        """Older AppImages need FUSE 2; explain it and offer the command for this system."""
+        command = fuse.install_command()
+        body = (_("“{name}” needs a component called FUSE 2 that is not installed on this computer. Open a terminal and run this command, then start it again:\n\n{command}") if command else _("“{name}” needs a component called FUSE 2 that is not installed on this computer. Install the package that provides “libfuse.so.2” for your system, then start it again.")).format(name=name, command=command)
+        alert(self, _("This app needs FUSE 2"), body,
+              [("copy", _("Copy command"), Adw.ResponseAppearance.SUGGESTED)] if command else None,
+              (lambda response: response == "copy" and copy_to_clipboard(command)) if command else None)
 
     def offer_sandbox_fix(self, app: installer.InstalledApp, relaunch: bool = False) -> None:
         """Explain the blocked Electron sandbox and offer to add ``--no-sandbox``."""
@@ -746,6 +821,11 @@ class Application(Adw.Application):
             "theme", GLib.VariantType.new("s"), GLib.Variant.new_string(settings.get_theme()))
         theme.connect("activate", self._on_theme)
         self.add_action(theme)
+        handler = Gio.SimpleAction.new_stateful("default-handler", None,
+                                                GLib.Variant.new_boolean(mimedefault.is_default()))
+        handler.set_enabled(mimedefault.available())  # needs the installed menu entry (.deb / install script)
+        handler.connect("activate", self._on_default_handler)
+        self.add_action(handler)
         self._apply_theme(settings.get_theme())
         for name, callback in (("open", self._on_open), ("about", self._on_about), ("quit", self._on_quit),
                                ("check-updates", self._on_check_updates)):
@@ -790,6 +870,22 @@ class Application(Adw.Application):
             win.toast(_("Please wait until the installation is finished."))
             return
         self.quit()
+
+    def _on_default_handler(self, action: Gio.SimpleAction, _param) -> None:
+        win = self.props.active_window
+        try:
+            if action.get_state().get_boolean():
+                mimedefault.reset()
+            else:
+                mimedefault.set_default()
+        except (GLib.Error, RuntimeError):
+            if win is not None:
+                win.toast(_("Could not change the setting."))
+            return
+        now = mimedefault.is_default()
+        action.set_state(GLib.Variant.new_boolean(now))
+        if win is not None:
+            win.toast(_("AppImages now open in AppImage Manager.") if now else _("AppImages open as before."))
 
     @staticmethod
     def _apply_theme(theme: str) -> None:

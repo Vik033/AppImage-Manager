@@ -10,4 +10,6 @@ First release.
 - Update check on request (zsync / GitHub releases information), verified downloads
 - Help for Electron apps that Ubuntu would not start (`--no-sandbox`)
 - Light, dark or system theme; English and German
+- Open AppImages by double-click (optional default program), run once without installing
+- Warns about the FUSE 2 library older AppImages need, with the install command for your system
 - `.deb` package, user-level install script, AppStream metadata, snap draft
