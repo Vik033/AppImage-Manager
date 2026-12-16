@@ -14,11 +14,11 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import (APP_ID, APP_NAME, WEBSITE, __version__, appimage, desktop, fuse, i18n, installer,  # noqa: E402
-               mimedefault, paths, settings, updates)
+               mimedefault, paths, selfupdate, settings, updates)
 from .edit_dialog import EditDialog  # noqa: E402
 from .i18n import _  # noqa: E402
 from .launch import launch_context  # noqa: E402
-from .update_dialog import UpdateDialog  # noqa: E402
+from .update_dialog import SelfUpdateDialog, UpdateDialog  # noqa: E402
 from .ui_common import (CSS, IconChooser, alert, copy_to_clipboard, make_filter, pick_file, pick_folder,  # noqa: E402
                         pretty_path, run_async, set_icon)
 
@@ -579,8 +579,14 @@ class MainWindow(Adw.ApplicationWindow):
                                        primary=True, tooltip_text=_("Main menu")))
         bottom_switcher = Adw.ViewSwitcherBar(stack=self.stack)
 
+        # "a newer AppImage Manager exists" - shown after "Check for updates", never by itself
+        self.banner = Adw.Banner(revealed=False)
+        self.banner.connect("button-clicked", self._on_banner_clicked)
+        self._release: selfupdate.Release | None = None
+
         view = Adw.ToolbarView(content=self.stack)
         view.add_top_bar(header)
+        view.add_top_bar(self.banner)
         view.add_bottom_bar(bottom_switcher)
         self.toasts = Adw.ToastOverlay(child=view)
         self.set_content(self.toasts)
@@ -717,7 +723,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(_("Checking for updates…"))
             apps = [a for a in installer.list_installed() if a.exists]
 
-            def work() -> dict:
+            def work() -> tuple[dict, selfupdate.Release | None]:
                 client, results = updates.Client(), {}
                 for app in apps:
                     if updates.find_source(app.appimage_path) is None:
@@ -726,7 +732,11 @@ class MainWindow(Adw.ApplicationWindow):
                         results[app.desktop_file] = updates.check(app.appimage_path, client)
                     except updates.UpdateError as exc:
                         results[app.desktop_file] = exc
-                return results
+                try:  # and is there a newer AppImage Manager itself?
+                    release = selfupdate.check(client)
+                except updates.UpdateError:
+                    release = None
+                return results, release
 
             run_async(work, self._on_updates_checked)
 
@@ -739,20 +749,45 @@ class MainWindow(Adw.ApplicationWindow):
                 settings.save(update_info_shown=True)
                 start()
 
-        alert(self, _("Check for updates?"), _("AppImage Manager will contact the update servers named inside your AppImages (for example github.com) and compare file fingerprints. Nothing else is sent. Updates are only downloaded when you choose to."),
+        alert(self, _("Check for updates?"), _("AppImage Manager will contact the update servers named inside your AppImages (for example github.com), and GitHub to see whether a newer AppImage Manager exists, and compare file fingerprints. Nothing else is sent. Updates are only downloaded when you choose to."),
               [("check", _("Check now"), Adw.ResponseAppearance.SUGGESTED)], respond)
 
-    def _on_updates_checked(self, results, error) -> None:
+    def _show_release_banner(self, release: selfupdate.Release | None) -> None:
+        self._release = release
+        if release is None:
+            self.banner.set_revealed(False)
+            return
+        direct = selfupdate.install_kind() == "deb" and release.deb is not None
+        self.banner.set_title(_("AppImage Manager {version} is available").format(version=release.version))
+        self.banner.set_button_label(_("Download") if direct else _("Open download page"))
+        self.banner.set_revealed(True)
+
+    def _on_banner_clicked(self, *_args) -> None:
+        release = self._release
+        if release is None:
+            return
+        if selfupdate.install_kind() == "deb" and release.deb is not None:
+            dialog = SelfUpdateDialog(self, release)
+            dialog.present(self)
+            dialog.start()
+        else:
+            Gtk.UriLauncher.new(release.page).launch(self, None, lambda *_a: None)
+
+    def _on_updates_checked(self, result, error) -> None:
         self._checking = False
         if error is not None:
             alert(self, _("Check for updates"), _(str(error)))
             return
+        results, release = result
+        self._show_release_banner(release)
         statuses = {f: r for f, r in results.items() if isinstance(r, updates.UpdateStatus)}
         failed = sum(1 for r in results.values() if isinstance(r, updates.UpdateError))
         self.installed_view.update_status = statuses
         self.installed_view.refresh()
         available = sum(1 for s in statuses.values() if s.available)
-        if not results:
+        if not results and release is not None:
+            message = _("AppImage Manager {version} is available").format(version=release.version)
+        elif not results:
             message = _("None of your AppImages carries update information.")
         elif available == 1:
             message = _("1 update available")

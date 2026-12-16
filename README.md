@@ -70,6 +70,9 @@ check for updates, or uninstall it (this removes the file, the menu entry and th
 - **Manage later**: rename, change icon, edit launch options, move the file, uninstall.
 - **Update check (only when you click it)**: finds newer versions of AppImages that publish update
   information, downloads them, checks the download and swaps the file. Name, icon and launch options stay.
+- **Tells you about its own new versions**: *Check for updates* also asks GitHub whether a newer AppImage Manager
+  exists. A bar appears at the top; for the `.deb` version one click downloads the package, checks its SHA-256
+  fingerprint and opens it in your software center, where you confirm the installation.
 - **Finds what you already have**: menu entries you made by hand (marked *External*) and AppImages that have
   no menu entry yet (*Not in the menu*).
 - **Electron apps**: on Ubuntu 24.04+ many of them do not start because the system blocks their sandbox.
@@ -118,7 +121,7 @@ These are AppImages in your folders that have no menu entry yet. Click **Add to 
 <summary><b>What does the update check send?</b></summary>
 
 Only when you choose **Check for updates**: the app contacts the update servers named *inside your AppImages*
-(for example github.com) and compares file fingerprints. Nothing else is sent. Downloads happen only when you
+(for example github.com), asks GitHub whether a newer AppImage Manager exists, and compares file fingerprints. Nothing else is sent. Downloads happen only when you
 click **Update**, over secure connections only, and each download is checked against the fingerprint the server
 publishes. AppImages are usually not signed, so only update apps from sources you trust.
 </details>

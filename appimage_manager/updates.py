@@ -58,7 +58,8 @@ class RemoteFile:
     filename: str
     url: str
     length: int
-    sha1: str
+    digest: str  # hex fingerprint the server publishes
+    algorithm: str = "sha1"  # .zsync files publish SHA-1, GitHub release assets SHA-256
 
     @property
     def host(self) -> str:
@@ -242,7 +243,7 @@ def parse_zsync_header(data: bytes, base_url: str, allow_insecure: bool = False)
     _check_scheme(target, allow_insecure)
     if not filename.lower().endswith(".appimage"):
         filename += ".AppImage"
-    return RemoteFile(filename=filename, url=target, length=length, sha1=sha1)
+    return RemoteFile(filename=filename, url=target, length=length, digest=sha1)
 
 
 # --------------------------------------------------------------------------
@@ -271,7 +272,7 @@ def check(path: Path, client: Client | None = None) -> UpdateStatus:
         raise UpdateError("No update information found in this AppImage.")
     remote = (client or Client()).fetch_remote(source)
     try:
-        available = file_sha1(path) != remote.sha1
+        available = file_sha1(path) != remote.digest
     except OSError as exc:
         raise UpdateError(exc.strerror or str(exc)) from exc
     return UpdateStatus(available=available, remote=remote)
@@ -287,7 +288,9 @@ def download(remote: RemoteFile, folder: Path, client: Client | None = None,
     """
     client = client or Client()
     part = folder / f".{remote.filename}.part"
-    digest = hashlib.sha1()  # noqa: S324
+    if remote.algorithm not in ("sha1", "sha256"):
+        raise UpdateError("The update server sent an unexpected answer.")
+    digest = hashlib.new(remote.algorithm)
     received = 0
     try:
         with client.open(remote.url) as response, open(part, "wb") as out:
@@ -307,7 +310,7 @@ def download(remote: RemoteFile, folder: Path, client: Client | None = None,
                 out.write(chunk)
                 if progress:
                     progress(min(received / remote.length, 1.0))
-        if received != remote.length or digest.hexdigest() != remote.sha1:
+        if received != remote.length or digest.hexdigest() != remote.digest:
             raise UpdateError("The download is not complete or damaged.")
         finished = part.with_name(part.name[:-5] + ".new")  # ".part" -> ".new"
         os.replace(part, finished)

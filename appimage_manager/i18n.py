@@ -71,7 +71,7 @@ DE = {
     # update check
     "Check for updates": "Nach Updates suchen",
     "Check for updates?": "Nach Updates suchen?",
-    "AppImage Manager will contact the update servers named inside your AppImages (for example github.com) and compare file fingerprints. Nothing else is sent. Updates are only downloaded when you choose to.": "Der AppImage Manager verbindet sich mit den Update-Servern, die in deinen AppImages stehen (z. B. github.com), und vergleicht Datei-Fingerabdrücke. Sonst wird nichts gesendet. Updates werden nur heruntergeladen, wenn du es willst.",
+    "AppImage Manager will contact the update servers named inside your AppImages (for example github.com), and GitHub to see whether a newer AppImage Manager exists, and compare file fingerprints. Nothing else is sent. Updates are only downloaded when you choose to.": "Der AppImage Manager verbindet sich mit den Update-Servern, die in deinen AppImages stehen (z. B. github.com), sowie mit GitHub, um zu sehen, ob es einen neueren AppImage Manager gibt, und vergleicht Datei-Fingerabdrücke. Sonst wird nichts gesendet. Updates werden nur heruntergeladen, wenn du es willst.",
     "Check now": "Jetzt prüfen",
     "Checking for updates…": "Suche nach Updates…",
     "1 update available": "1 Update verfügbar",
@@ -106,6 +106,15 @@ DE = {
     "AppImages now open in AppImage Manager.": "AppImages werden jetzt mit dem AppImage Manager geöffnet.",
     "AppImages open as before.": "AppImages werden wieder wie zuvor geöffnet.",
     "Could not change the setting.": "Die Einstellung konnte nicht geändert werden.",
+    # updating AppImage Manager itself
+    "AppImage Manager {version} is available": "AppImage Manager {version} ist verfügbar",
+    "Download": "Herunterladen",
+    "Open download page": "Download-Seite öffnen",
+    "Downloading AppImage Manager {version}…": "AppImage Manager {version} wird heruntergeladen…",
+    "Downloaded. Confirm the installation in the window that opens.": "Heruntergeladen. Bestätige die Installation im Fenster, das sich öffnet.",
+    "Could not open the file": "Die Datei konnte nicht geöffnet werden",
+    "The new version was saved as {path}. Open it with your software center to install it.": "Die neue Version wurde als {path} gespeichert. Öffne sie mit deiner Software-Verwaltung, um sie zu installieren.",
+    "Download failed": "Download fehlgeschlagen",
     # appearance
     "Appearance": "Erscheinungsbild",
     "System default": "Systemstandard",

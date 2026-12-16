@@ -52,10 +52,12 @@ def zsync_header(filename: str, data: bytes, url: str | None = None, sha1: str |
 class FakeServer:
     def __init__(self):
         self.routes = {}
+        self.requested = []  # every path that was asked for
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                outer.requested.append(self.path)
                 route = outer.routes.get(self.path)
                 if route is None:
                     self.send_error(404)
@@ -150,7 +152,7 @@ def test_header_fields_and_relative_url():
                                         "https://example.org/dl/App-2.0.AppImage.zsync")
     assert remote.filename == "App-2.0.AppImage"
     assert remote.url == "https://example.org/dl/App-2.0.AppImage"
-    assert remote.length == 10 and remote.sha1 == hashlib.sha1(data).hexdigest()
+    assert remote.length == 10 and remote.digest == hashlib.sha1(data).hexdigest()
     assert remote.host == "example.org"
 
 
@@ -291,7 +293,7 @@ def test_file_sha1_follows_changes(tmp_path):
 def remote_for(server, data=NEW, name="App-2.0.AppImage", **kw):
     server.serve(f"/{name}", kw.pop("served", data))
     return updates.RemoteFile(filename=name, url=f"{server.base}/{name}",
-                              length=kw.get("length", len(data)), sha1=kw.get("sha1", hashlib.sha1(data).hexdigest()))
+                              length=kw.get("length", len(data)), digest=kw.get("sha1", hashlib.sha1(data).hexdigest()))
 
 
 def test_download_verifies_and_leaves_one_file(server, client, tmp_path):

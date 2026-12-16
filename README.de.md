@@ -48,6 +48,10 @@ verschieben, nach Updates suchen oder deinstallieren (entfernt Datei, Menüeintr
 Praktisch: Im Menü ☰ schaltest du **AppImages mit dieser App öffnen** ein, dann genügt ein Doppelklick auf eine
 AppImage-Datei im Dateimanager. Mit **Einmal ausführen, ohne zu installieren** probierst du ein Programm erst aus.
 
+**Updates für den AppImage Manager selbst:** *Nach Updates suchen* fragt auch, ob es eine neuere Version von ihm gibt. Dann
+erscheint oben ein Balken; bei der `.deb`-Version lädt ein Klick das Paket herunter, prüft die SHA-256-Prüfsumme und
+öffnet es in der Software-Verwaltung, wo du die Installation bestätigst.
+
 Die Sprache stellst du im Menü ☰ → *Sprache* um (Englisch ist voreingestellt), dort wählst du auch hell, dunkel
 oder Systemstandard.
 

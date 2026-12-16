@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Check for updates" also looks for a newer AppImage Manager; for the `.deb` it downloads the package, verifies the
+  SHA-256 fingerprint and opens it in the software center
 - "Run once without installing" is now a clearly visible button
 - Social preview image (`data/social-preview.png`), release notes are taken from this file
 - Snap build check on GitHub (`.github/workflows/snap.yml`)
