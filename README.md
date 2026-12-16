@@ -1,79 +1,143 @@
 # AppImage Manager
 
-Install and manage [AppImages](https://appimage.org/) with a simple GTK 4 / libadwaita app.
-Pick a file (or drop it into the window), choose where it should live, and it appears in your
-application menu with name and icon, even if the AppImage has never been run before.
+**Install AppImages like normal apps. No terminal needed.**
+
+[Deutsche Anleitung](README.de.md) · [Download](https://github.com/Vik033/AppImage-Manager/releases/latest) · [Report a problem](https://github.com/Vik033/AppImage-Manager/issues/new/choose)
 
 <p align="center">
-  <img src="data/screenshots/03-installed.png" width="46%" alt="Installed apps">
-  <img src="data/screenshots/02-install.png" width="46%" alt="Install an AppImage">
+  <img src="data/screenshots/03-installed.png" width="46%" alt="List of installed apps">
+  <img src="data/screenshots/02-install.png" width="46%" alt="Installing an AppImage">
 </p>
+
+## What is this?
+
+An **AppImage** is an app in a single file, like a `.exe` that needs no installer. The catch: Linux does not
+put it in your application menu, and you often have to make the file executable first. **AppImage Manager does
+that for you.** Choose the file, click *Install*, and the app shows up in your menu with its name and icon,
+even if you have never started it.
+
+## Install AppImage Manager (no terminal needed)
+
+### Ubuntu, Linux Mint, Debian and similar
+
+1. Download the file ending in **`.deb`** from the [Releases page](https://github.com/Vik033/AppImage-Manager/releases/latest).
+2. Open your *Downloads* folder and **double-click** the file. Your software center (App Center / Software)
+   opens. Click **Install**. If another program opens, right-click the file and choose *Open With → Software Install*.
+3. Press the **Super key** (Windows key), type **AppImage Manager** and start it.
+
+That is all. The installer adds the app to **every** menu of your desktop (GNOME, KDE, Xfce, Cinnamon, ...)
+and installs everything it needs. To remove it later, uninstall it in your software center like any other app.
+
+<details>
+<summary>Prefer the terminal?</summary>
+
+```bash
+sudo apt install ./appimage-manager_*_all.deb
+```
+</details>
+
+### Fedora, Arch, openSUSE and other Linux systems
+
+Download this project (green **Code** button → *Download ZIP*, then extract it), open a terminal in that folder
+and run:
+
+```bash
+bash scripts/install-user.sh
+```
+
+It asks for no password, installs only for you and adds the app to your menu. If something is missing it tells
+you exactly which command to run. To remove it again: `bash scripts/install-user.sh --uninstall`.
+
+### Snap Store
+
+A snap is being prepared and is not available yet.
+
+## How to use it
+
+1. **Get an AppImage** from the website of the app you want (look for *Download → AppImage*).
+2. **Open AppImage Manager** and click **Choose AppImage…** (or drag the file into the window).
+3. Check the name, pick an icon and click **Install**. The app now appears in your menu.
+
+Everything else is in the **Installed** tab: start an app, change its name or icon, move it to another folder,
+check for updates, or uninstall it (this removes the file, the menu entry and the icon).
 
 ## Features
 
-- **Install**: choose an AppImage, a folder (default `~/Applications`), name and icon. The file is moved or
-  copied, made executable and added to the application menu.
-- **Reads the AppImage without running it**: name, version, categories and icon come from the file itself
-  (SquashFS via `unsquashfs`). For newer DwarFS images an optional button lets the AppImage's own extractor
-  read them, after you confirmed.
-- **Icons**: use the one from the AppImage, your own image, or none; change it later.
-- **Manage later**: rename, change icon, edit launch options (e.g. `--no-sandbox`), move the AppImage to
-  another folder, or uninstall (removes file, menu entry and icon).
-- **Finds existing entries**: menu entries you made by hand (marked *External*) and AppImages that have no
-  menu entry yet ("Not in the menu"). Entries are only changed when you save an edit, and then only the keys
-  you changed; comments, actions and other keys are kept.
-- **Electron apps**: on Ubuntu 24.04+ their sandbox is blocked, so they often do not start from the menu. The
-  app detects them, offers `--no-sandbox`, warns about entries that will not start, and explains it when an
-  app dies right after you start it from the app.
-- Drag & drop, `Ctrl+O` / `Ctrl+Q`, English and German (☰ menu → Language; English is the default).
+- **Reads the AppImage without running it**: name, version and icon come from the file itself. For newer
+  *DwarFS* files, an optional button lets the file's own extractor read them, after you confirm.
+- **Icons**: use the one from the AppImage, your own picture, or none, and change it later.
+- **Manage later**: rename, change icon, edit launch options, move the file, uninstall.
+- **Update check (only when you click it)**: finds newer versions of AppImages that publish update
+  information, downloads them, checks the download and swaps the file. Name, icon and launch options stay.
+- **Finds what you already have**: menu entries you made by hand (marked *External*) and AppImages that have
+  no menu entry yet (*Not in the menu*).
+- **Electron apps**: on Ubuntu 24.04+ many of them do not start because the system blocks their sandbox.
+  AppImage Manager recognizes them, offers the fix (`--no-sandbox`), warns about entries that will not start and
+  explains it if an app closes right after you start it from the app.
+- Drag & drop, keyboard shortcuts (`Ctrl+O`, `Ctrl+U`, `Ctrl+Q`), light/dark/system theme, English and German.
 
-## Install
+## Questions and problems
 
-Needs Python 3.10+, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1` (libadwaita 1.5+) and `squashfs-tools`.
+<details>
+<summary><b>An app does not start (or closes right away)</b></summary>
 
-```bash
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 squashfs-tools desktop-file-utils
-git clone https://github.com/Vik033/AppImage-Manager.git
-cd AppImage-Manager
-python3 -m appimage_manager [file.AppImage]
-scripts/install-dev-launcher.sh          # optional: add it to your application menu
-```
+- Start it from AppImage Manager with the ▶ button. If it is an Electron app, a message explains the problem and
+  offers **Disable sandbox and start**. You can also switch **Disable sandbox** on in the ✎ edit dialog.
+- Starting it from the application menu shows no message (the desktop starts it directly). A **⚠** next to the
+  entry in the *Installed* tab tells you it will probably not start.
+- Many AppImages need the FUSE 2 library. On Ubuntu/Debian: `sudo apt install libfuse2` (Ubuntu 24.04 and newer:
+  `libfuse2t64`).
+</details>
 
-A snap is planned; the draft is in [`snap/`](snap/) and the plan in [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
-It is not built or tested yet.
-
-## How it works
+<details>
+<summary><b>Where are my files?</b></summary>
 
 | What | Where |
 |---|---|
-| AppImage file | the folder you choose, default `~/Applications` |
-| Menu entry | `~/.local/share/applications/appimage-<name>.desktop` |
-| Icon copy | `~/.local/share/appimage-installer/icons/` |
-| Settings | `~/.config/appimage-installer/settings.json` |
+| The AppImage | the folder you choose, by default `~/Applications` |
+| The menu entry | `~/.local/share/applications/` |
+| Copies of icons | `~/.local/share/appimage-installer/icons/` |
+| Settings (language, theme) | `~/.config/appimage-installer/settings.json` |
 
-Entries created or edited by the app carry `X-AppImageInstaller-Managed=true`. The folder and key names keep
-the project's former name (*AppImage Installer*) so that existing installations keep working.
-The list shows every menu entry whose `Exec=` starts an `.AppImage`. Icons the app did not create are never
-deleted, and deleting an AppImage only ever touches regular `*.AppImage` files.
+The folder names keep the project's former name (*AppImage Installer*) so that existing installations keep working.
+</details>
 
-## Development
+<details>
+<summary><b>It says "Not in the menu"</b></summary>
+
+These are AppImages in your folders that have no menu entry yet. Click **Add to menu** and the file stays where it is.
+</details>
+
+<details>
+<summary><b>What does the update check send?</b></summary>
+
+Only when you choose **Check for updates**: the app contacts the update servers named *inside your AppImages*
+(for example github.com) and compares file fingerprints. Nothing else is sent. Downloads happen only when you
+click **Update**, over secure connections only, and each download is checked against the fingerprint the server
+publishes. AppImages are usually not signed, so only update apps from sources you trust.
+</details>
+
+<details>
+<summary><b>Is it safe?</b></summary>
+
+AppImage Manager never runs an app while reading its name and icon. The one exception is the optional *Read
+details from the app…* button for DwarFS files: it starts the file's own extractor (not the app) and asks you
+first. Uninstalling only ever deletes regular `*.AppImage` files, and menu entries or icons that you did not
+create with this app are never touched unless you edit them. See also [SECURITY.md](SECURITY.md).
+</details>
+
+## For developers
 
 ```bash
-python3 -m pytest                                     # ~90 tests, never touch your real home folder
-python3 scripts/make_screenshots.py data/screenshots  # re-create the screenshots
-appstreamcli validate --no-net data/io.github.vik033.AppImageManager.metainfo.xml
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 squashfs-tools desktop-file-utils gcc
+git clone https://github.com/Vik033/AppImage-Manager.git && cd AppImage-Manager
+python3 -m appimage_manager              # run from the source folder
+python3 -m pytest                        # ~150 tests, they never touch your real home folder
+scripts/build-deb.sh                     # builds dist/appimage-manager_<version>_all.deb
+python3 scripts/make_screenshots.py      # re-creates the screenshots
 ```
 
-The core (`appimage.py`, `desktop.py`, `installer.py`) has no GTK dependency; `ui.py`, `ui_common.py` and
-`edit_dialog.py` are the interface. New user-visible texts need a German translation in `i18n.py`
-(a test checks this).
-
-## Known limits
-
-- Reading DwarFS AppImages needs your confirmation because it runs the file's built-in extractor.
-- Sandbox detection covers Electron; Qt WebEngine and CEF apps are not handled yet.
-- If an app fails to start from the application menu, the menu cannot show an error (the desktop starts the
-  app directly). Use the ⚠ warning in the list or start it with the *Open* button.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Publishing notes (snap, releases): [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## License
 

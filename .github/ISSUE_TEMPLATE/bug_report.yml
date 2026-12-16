@@ -1,0 +1,46 @@
+name: Something does not work
+description: A bug, a crash, or an AppImage that does not install or start correctly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. You do not need technical knowledge, just tell us what you did and what happened.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: appimage
+    attributes:
+      label: Which AppImage? (name and where you downloaded it)
+      placeholder: "e.g. GIMP 3.2, from gimp.org"
+  - type: input
+    id: version
+    attributes:
+      label: AppImage Manager version
+      description: Menu ☰ → About AppImage Manager
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your Linux system
+      description: "Name and version, e.g. Ubuntu 26.04 (Settings → About)"
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you install AppImage Manager?
+      options: [".deb file", "scripts/install-user.sh", "Snap", "Running from the source folder", "Other / not sure"]
+  - type: textarea
+    id: log
+    attributes:
+      label: Error text (optional)
+      description: "If you can, start it in a terminal with `appimage-manager` and paste what it prints."
+      render: shell

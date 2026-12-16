@@ -24,6 +24,8 @@
       <li xml:lang="de">Installierte AppImages in einen anderen Ordner verschieben und Startoptionen bearbeiten</li>
       <li>Finds menu entries you created by hand and AppImages without a menu entry</li>
       <li xml:lang="de">Findet von Hand angelegte Menüeinträge und AppImages ohne Menüeintrag</li>
+      <li>Checks for newer versions when you ask it to, and updates the file while keeping name, icon and launch options</li>
+      <li xml:lang="de">Sucht auf Wunsch nach neueren Versionen und aktualisiert die Datei, Name, Symbol und Startoptionen bleiben erhalten</li>
       <li>Recognizes Electron apps and offers to disable their sandbox where the system blocks it</li>
       <li xml:lang="de">Erkennt Electron-Apps und bietet an, deren Sandbox zu deaktivieren, wenn das System sie blockiert</li>
       <li>Uninstalling removes the file, the menu entry and the icon</li>
@@ -71,7 +73,7 @@
   <releases>
     <release version="0.1.0" date="2026-12-16">
       <description>
-        <p>First release: install, edit and uninstall AppImages, Electron sandbox help, English and German.</p>
+        <p>First release: install, edit, update and uninstall AppImages, Electron sandbox help, light and dark theme, English and German.</p>
       </description>
     </release>
   </releases>

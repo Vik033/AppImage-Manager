@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 - 2026-12-16
+
+First release.
+
+- Install, edit, move, update and uninstall AppImages from a simple GTK 4 / libadwaita app
+- Reads name and icon without running the file; DwarFS files via an optional, confirmed step
+- Finds menu entries you made by hand and AppImages without a menu entry
+- Update check on request (zsync / GitHub releases information), verified downloads
+- Help for Electron apps that Ubuntu would not start (`--no-sandbox`)
+- Light, dark or system theme; English and German
+- `.deb` package, user-level install script, AppStream metadata, snap draft

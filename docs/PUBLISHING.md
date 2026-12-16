@@ -62,7 +62,16 @@ Before asking, test what strict confinement can do (the forum expects that you t
 If the request is declined, the app is still available from the repository, and a `.deb` or Flatpak are
 alternatives that do not need this review.
 
-## 4. Release checklist
+## 4. Publishing a release with the .deb (what beginners download)
+
+1. Make sure the versions agree (see the checklist below) and `python3 -m pytest` passes.
+2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The workflow `.github/workflows/release.yml` runs the tests, builds the `.deb` and creates the GitHub
+   release with the file attached. (That workflow has not run yet. If it fails, open the repository's *Actions*
+   tab, or build locally with `scripts/build-deb.sh` and attach `dist/*.deb` on *Releases → Draft a new release*.)
+4. The README's *Download* link always points to the latest release.
+
+## 5. Release checklist
 
 - [ ] version in `appimage_manager/__init__.py`, `pyproject.toml` and the metainfo `<release>` agree
 - [ ] `python3 -m pytest` passes
