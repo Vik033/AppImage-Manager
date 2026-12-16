@@ -9,3 +9,5 @@ parts/
 prime/
 stage/
 .venv/
+ci-environment.log
+pytest.log
