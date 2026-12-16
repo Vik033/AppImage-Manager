@@ -18,7 +18,8 @@ jobs:
         run: |
           sudo apt-get install -y xvfb
           sudo snap install --dangerous --classic ./appimage-manager_*.snap
-          bash scripts/ci-run.sh "start of the snap" bash -c 'dbus-run-session -- xvfb-run -a timeout 15 /snap/bin/appimage-manager; code=$?; if [ "$code" -eq 124 ]; then echo "still running after 15 s: good"; else echo "exit code $code (124 would mean it kept running)"; exit 1; fi'
+          cd /tmp
+          bash "$GITHUB_WORKSPACE/scripts/ci-run.sh" "start of the snap" bash -c 'dbus-run-session -- xvfb-run -a timeout 15 /snap/bin/appimage-manager; code=$?; if [ "$code" -eq 124 ]; then echo "still running after 15 s: good"; exit 0; fi; echo "exit code $code (124 would mean it kept running)"; bash "$GITHUB_WORKSPACE/scripts/snap-diagnose.sh"; exit 1'
       - uses: actions/upload-artifact@v7
         with:
           name: snap-package

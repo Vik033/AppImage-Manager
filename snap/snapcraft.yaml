@@ -23,10 +23,11 @@ apps:
     common-id: io.github.vik033.AppImageManager
     desktop: usr/share/applications/io.github.vik033.AppImageManager.desktop
     environment:
-      # Debian's python3-gi lives here; the typelibs for GTK 4 / libadwaita next to the libraries.
+      # Classic snaps do not get $SNAP_LAUNCHER_ARCH_TRIPLET, so the library folders are written out.
       PYTHONPATH: $SNAP/usr/lib/python3/dist-packages:$PYTHONPATH
-      GI_TYPELIB_PATH: $SNAP/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/girepository-1.0
-      LD_LIBRARY_PATH: $SNAP/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET:$LD_LIBRARY_PATH
+      GI_TYPELIB_PATH: $SNAP/usr/lib/x86_64-linux-gnu/girepository-1.0:$SNAP/usr/lib/aarch64-linux-gnu/girepository-1.0:$SNAP/usr/lib/girepository-1.0
+      LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu:$SNAP/usr/lib/aarch64-linux-gnu:$SNAP/usr/lib:$LD_LIBRARY_PATH
+      GSETTINGS_SCHEMA_DIR: $SNAP/usr/share/glib-2.0/schemas
       XDG_DATA_DIRS: $SNAP/usr/share:$XDG_DATA_DIRS
 
 parts:
@@ -34,6 +35,8 @@ parts:
     plugin: nil
     source: .
     parse-info: [usr/share/metainfo/io.github.vik033.AppImageManager.metainfo.xml]
+    build-packages:
+      - libglib2.0-bin             # glib-compile-schemas
     stage-packages:
       - python3
       - python3-gi
@@ -48,6 +51,7 @@ parts:
     override-build: |
       set -eu
       craftctl default
+      glib-compile-schemas "$CRAFT_PART_INSTALL/usr/share/glib-2.0/schemas" || true
       install -d "$CRAFT_PART_INSTALL/usr/lib/python3/dist-packages"
       cp -r appimage_manager "$CRAFT_PART_INSTALL/usr/lib/python3/dist-packages/"
       install -Dm644 data/io.github.vik033.AppImageManager.desktop \
