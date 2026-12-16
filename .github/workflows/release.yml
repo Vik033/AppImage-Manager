@@ -1,0 +1,25 @@
+name: Release
+# Push a tag like v0.1.0 and the .deb is built and attached to a new GitHub release.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 squashfs-tools \
+            desktop-file-utils appstream gcc python3-pytest
+      - name: Run the tests
+        run: python3 -m pytest -q
+      - name: Build the .deb package
+        run: scripts/build-deb.sh
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.deb --title "AppImage Manager ${GITHUB_REF_NAME#v}" --generate-notes

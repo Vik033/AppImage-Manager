@@ -1,0 +1,26 @@
+name: Tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 squashfs-tools \
+            desktop-file-utils appstream gcc python3-pytest
+      - name: Run the tests
+        run: python3 -m pytest -q
+      - name: Validate the menu entry and the store metadata
+        run: |
+          desktop-file-validate data/io.github.vik033.AppImageManager.desktop
+          appstreamcli validate --no-net data/io.github.vik033.AppImageManager.metainfo.xml
+      - name: Build the .deb package
+        run: scripts/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-package
+          path: dist/*.deb
